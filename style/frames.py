@@ -93,7 +93,8 @@ def beam(p0, p1, w=0.32, h=None, mat="wood", name="beam"):
 
 def box(loc, size, mat="wall", b=0.06):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc); o = bpy.context.active_object; o.scale = size
-    bpy.ops.object.transform_apply(scale=True); o.data.materials.append(M[mat]); return bev(o, b)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    o.data.materials.append(M[mat]); return bev(o, b)  # origin kept where placed
 
 def cyl(loc, r, d, mat, rot=(0, 0, 0), v=24):
     bpy.ops.mesh.primitive_cylinder_add(vertices=v, radius=r, depth=d, location=loc, rotation=rot)
@@ -264,8 +265,8 @@ def trebuchet(arm_deg=52, sling_deg=None, built=1.0, at=(0, 0, 0), yaw=0, cut=Fa
         for off in (-0.18, 0.18): beam((LONG, off, AX), (LONG, off * 0.4, AX - SL), 0.04, 0.04, "rope")
         sphere((LONG, 0, AX - SL), 0.4, "rock")
         parent([o for o in since(s3) if o is not tip], tip)
-    root = empty("treb", at)
-    parent(frame_parts + [pivot], root)
+    root = empty("treb", (0, 0, 0))
+    parent(frame_parts + [pivot], root); root.location = at  # parent first, then move: children follow
     pivot.rotation_euler = (0, math.radians(arm_deg), 0)
     hang.constraints.new("COPY_ROTATION").target = empty("upright")
     tip.rotation_euler = (0, math.radians(sling_deg if sling_deg is not None else -arm_deg), 0)
@@ -318,8 +319,8 @@ def person(loc, yaw=0, cloth="wool", hat=None, pose="stand", h=1.75, style=None)
         sphere((0, 0.01 * k, 1.82 * k), 0.145 * k, "steel", (1, 1, 0.85)); cyl((0, -0.13 * k, 1.75 * k), 0.012 * k, 0.12 * k, "steel")
     elif hat == "hood":
         sphere((0, 0.03 * k, 1.8 * k), 0.155 * k, cloth, (1, 1.05, 1.1))
-    root = empty("person", loc)
-    parts = [o for o in since(s0) if o is not root]; parent(parts, root)
+    root = empty("person", (0, 0, 0))
+    parts = [o for o in since(s0) if o is not root]; parent(parts, root); root.location = loc
     root.rotation_euler.z = math.radians(yaw); return root
 
 def tent(loc, r=2.2, h=3.2, mat="canvas"):
@@ -371,7 +372,7 @@ def render(samples=64, anim=None):
     sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
     sc.view_settings.exposure = sc.get("exposure", -0.15)
     hz = sc.get("haze", (0.86, 0.74, 0.62, 0.5))
-    if hz[3] > 0:
+    if hz[3] > 0 and hasattr(sc, "node_tree"):  # 4.5 compositor (cloud); skipped on Blender 5.x
         sc.view_layers[0].use_pass_mist = True; sc.use_nodes = True
         N = sc.node_tree.nodes; L = sc.node_tree.links
         for n in list(N): N.remove(n)
@@ -392,7 +393,7 @@ def render(samples=64, anim=None):
 
 # =============== the frames ===============
 def golden(): world("sky"); sun()
-def dawn(): world("dawn", 0.8, 160, (25, 140), (0.75, 0.78, 0.86), 0.6); sun(8, -60, 3.0, (1.0, 0.75, 0.6), 2)
+def dawn(): world("dawn", 0.8, 160, (40, 220), (0.8, 0.8, 0.84), 0.32); sun(8, -60, 3.0, (1.0, 0.75, 0.6), 2)
 def night():
     world("dawn", 0.05, 160, (20, 120), (0.05, 0.07, 0.12), 0.5); sun(25, 40, 0.25, (0.55, 0.65, 1.0), 1)
     sc["exposure"] = 0.2
@@ -427,8 +428,9 @@ def L04_blueprint():
     camera((0, -30, 5), (0, 0, 4.5), 50)
 
 def L05_ink_to_3d():
-    studio(); s0 = before(); trebuchet(arm_deg=40); objs = since(s0)
-    ink_mode([o for o in objs if o.matrix_world.translation.x < 0.3], 1.8)
+    studio(); s0 = before(); trebuchet(arm_deg=40); objs = since(s0); bpy.context.view_layer.update()
+    def cx(o): return sum(((o.matrix_world @ Vector(c)).x for c in o.bound_box), 0) / 8
+    ink_mode([o for o in objs if o.type == "MESH" and cx(o) > 0.0], 1.8)  # right half still drawing, left half built
     camera((6, -26, 6), (0, 0, 4.5), 50)
 
 def L06_cutaway():

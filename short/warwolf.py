@@ -14,6 +14,13 @@ F.RES = RES; sc = F.sc
 SHOTS = {"sh1": (100, 258), "sh2": (1, 161), "sh3": (1, 118), "sh4ink": (1, 100), "sh4clay": (76, 156),
          "sh4x": (1, 79), "sh5": (1, 326), "sh6": (1, 125), "sh7": (1, 82), "sh8": (40, 99)}
 
+def fcurves(ob):
+    """F-curves of an object's action in Blender 4.5 (cloud) and 5.x (Mac mini) alike."""
+    ad = ob.animation_data; act = ad.action
+    if hasattr(act, "fcurves"): return act.fcurves
+    from bpy_extras import anim_utils
+    cb = anim_utils.action_get_channelbag_for_slot(act, ad.action_slot); return cb.fcurves if cb else []
+
 def key(o, path, f, v):
     setattr(o, path, v); o.keyframe_insert(path, frame=f)
 
@@ -22,13 +29,12 @@ def cam_path(cam, aim, keys, ease=True):
     for f, cl, al in keys:
         key(cam, "location", f, Vector(cl)); key(aim, "location", f, Vector(al))
     for ob in (cam, aim):
-        for fc in ob.animation_data.action.fcurves if hasattr(ob.animation_data.action, "fcurves") else []:
+        for fc in fcurves(ob):
             for kp in fc.keyframe_points: kp.interpolation = "BEZIER"; kp.easing = "AUTO"
 
 def handheld(cam, strength=0.03, scale=60):
     """Very light drift so nothing looks locked-off and robotic."""
-    act = cam.animation_data.action
-    for fc in act.fcurves:
+    for fc in fcurves(cam):
         if fc.data_path == "location":
             m = fc.modifiers.new("NOISE"); m.strength = strength; m.scale = scale; m.phase = random.random() * 50
 
@@ -63,7 +69,7 @@ def label(text, loc, f_in, cam, size=0.9):
     """Inked 3D label that pops in and always faces camera."""
     bpy.ops.object.text_add(location=loc); t = bpy.context.active_object
     t.data.body = text; t.data.size = size; t.data.align_x = "CENTER"; t.data.extrude = 0.02
-    t.data.materials.append(F.flat("label_ink", F.INK, 0.8))
+    t.data.materials.append(F.flat("label_ink", (0.01, 0.012, 0.02), 1.0))
     tr = t.constraints.new("TRACK_TO"); tr.target = cam; tr.track_axis = "TRACK_Z"; tr.up_axis = "UP_Y"
     for f, s in ((f_in - 1, 0.0), (f_in + 6, 1.08), (f_in + 9, 1.0)): key(t, "scale", f, (s, s, s))
     return t
@@ -83,8 +89,8 @@ def sh1():  # hook: the machine is already moving in frame one
     release(F.TREB["stone"][0], 128, trail=True)
     cam, aim = portrait_cam((9.5, -12, 0.5), (0, 0, 6), 20, 8, (0, 0, 5))
     cam_path(cam, aim, [(40, (10.5, -13.5, 0.45), (0, 0, 6)), (100, (8.6, -10.8, 0.6), (0, 0, 6.2)),
-                        (128, (7.8, -9.8, 0.8), (-6, 0, 9)), (175, (7.2, -9.0, 1.1), (-40, 0, 22)),
-                        (258, (6.8, -8.4, 1.3), (-70, 0, 24))])
+                        (128, (7.8, -9.8, 0.8), (-3, 0, 8.5)), (175, (7.4, -9.2, 1.0), (-12, 0, 12)),
+                        (258, (7.0, -8.8, 1.2), (-22, 0, 14))])
     handheld(cam)
 
 def sh2():  # Stirling Castle, July 1304: the siege camp at dawn
@@ -93,16 +99,17 @@ def sh2():  # Stirling Castle, July 1304: the siege camp at dawn
     for x, y in [(12, 14), (18, 6), (8, 22), (24, 18), (-14, 20), (30, 4)]: F.tent((x, y))
     F.fire((6, 8))
     for _ in range(12): F.person((random.uniform(-6, 16), random.uniform(-6, 14), 0), random.uniform(0, 360), random.choice(["wool", "blue", "green"]))
-    cam, aim = portrait_cam((34, -36, 16), (-110, 20, 14), 30)
-    cam_path(cam, aim, [(1, (34, -36, 16), (-110, 20, 14)), (161, (22, -24, 7), (-110, 15, 16))])
+    # camera sits on the line castle -> trebuchet, so the machine stands in front of its target
+    cam, aim = portrait_cam((30, -5.5, 10), (-110, 20, 14), 28)
+    cam_path(cam, aim, [(1, (30, -5.5, 10), (-110, 20, 15)), (161, (19, -3.5, 5.5), (-110, 20, 13))])
     handheld(cam, 0.05)
 
 def sh3():  # Edward I refuses the surrender
     F.golden(); F.terrain(grass=90000); F.castle()
     F.person((0, 0, 0), 20, "red", "crown", "point", 1.85)
     for i, x in enumerate((1.4, 2.4)): F.person((x, 1.4 + i, 0), 10, "blue", "helmet")
-    cam, aim = portrait_cam((1.6, -3.6, 1.55), (-0.3, 0, 1.6), 50, 2.0, (0, 0, 1.75))
-    cam_path(cam, aim, [(1, (1.6, -3.6, 1.55), (-0.3, 0, 1.6)), (118, (0.3, -3.0, 1.7), (-0.6, 0, 1.7))])
+    cam, aim = portrait_cam((2.6, -5.6, 1.55), (-0.2, 0, 1.4), 50, 2.8, (0, 0, 1.7))
+    cam_path(cam, aim, [(1, (2.6, -5.6, 1.55), (-0.2, 0, 1.4)), (118, (1.0, -4.9, 1.65), (-0.4, 0, 1.5))])
     handheld(cam, 0.01)
 
 def _studio_treb(arm=40, ink=False, cut=False):
@@ -110,7 +117,7 @@ def _studio_treb(arm=40, ink=False, cut=False):
     if ink: F.ink_mode(F.since(s0), 2.2)
     return r, p
 
-def _orbit(cam, aim, f0, f1, r=26, a0=-70, a1=-30, z=(5, 7)):
+def _orbit(cam, aim, f0, f1, r=19, a0=-70, a1=-30, z=(5, 7)):
     keys = []
     for i in range(5):
         t = i / 4; a = math.radians(a0 + (a1 - a0) * t)
@@ -139,12 +146,12 @@ def sh5():  # the mechanism, slow motion, counterweight cut open in teal
           [(30, -52), (120, -44), (190, -75), (240, -150), (280, -215), (326, -240)])
     release(F.TREB["stone"][0], 274, vel=(-34, 0, 17), frames=60, slow=8, trail=True)
     cam, aim = portrait_cam((-7, -8, 3), (-2.6, 0, 3.6), 32, 5.6, (-2.6, 0, 3.4))
-    label("COUNTERWEIGHT", (-2.4, -2.2, 0.6), 44, cam, 0.55)
-    label("ARM", (3.5, -1.2, 9.6), 125, cam, 0.7)
-    label("SLING", (9.5, -1.2, 11), 196, cam, 0.7)
-    cam_path(cam, aim, [(1, (-7, -8, 3), (-2.6, 0, 3.6)), (70, (-6, -10, 3.5), (-2.4, 0, 3.2)),
-                        (130, (4, -22, 6), (1, 0, 5.5)), (200, (10, -20, 9), (4, 0, 8.5)),
-                        (270, (8, -22, 11), (2, 0, 10)), (326, (2, -26, 12), (-6, 0, 12))])
+    label("COUNTERWEIGHT", (-2.6, -2.2, 4.2), 44, cam, 0.42)
+    label("ARM", (3.0, -1.0, 9.0), 125, cam, 1.0)
+    label("SLING", (8.5, -1.0, 12.5), 196, cam, 1.0)
+    cam_path(cam, aim, [(1, (-6.5, -7.5, 3), (-2.6, 0, 3.6)), (70, (-5.5, -9, 3.5), (-2.4, 0, 3.2)),
+                        (130, (0, -24, 6.5), (1, 0, 5.5)), (200, (8, -14, 9), (5, 0, 9)),
+                        (270, (7, -15, 11), (4, 0, 11)), (326, (1, -19, 12), (-3, 0, 12))])
 
 def sh6():  # "a single shot went straight through two walls" (slow motion)
     F.golden(); F.terrain(grass=0)
@@ -164,10 +171,11 @@ def sh6():  # "a single shot went straight through two walls" (slow motion)
                 t = j / 24 / 4; p = Vector((w.location.x - 1.4, 0, 7)) + v * t + Vector((0, 0, -4.9 * t * t))
                 key(r, "location", fh + j, p)
     for f, x in ((1, -40), (30, -60), (58, -70), (125, -86)): key(fly, "location", f, (x, 0, 7))
-    for fc in fly.animation_data.action.fcurves:
+    for fc in fcurves(fly):
         for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
-    cam, aim = portrait_cam((-44, -20, 5), (-62, 0, 7), 32, 8, (-60, 0, 7))
-    cam_path(cam, aim, [(1, (-44, -20, 5), (-60, 0, 7)), (60, (-50, -24, 5), (-66, 0, 7)), (125, (-56, -28, 5.5), (-74, 0, 7))])
+    # seen from inside the castle: the stone bursts through both walls towards us
+    cam, aim = portrait_cam((-86, -20, 5), (-64, 0, 7), 32, 8, (-70, 0, 7))
+    cam_path(cam, aim, [(1, (-86, -20, 5), (-63, 0, 7)), (60, (-84, -23, 5), (-67, 0, 7)), (125, (-82, -26, 5.5), (-72, 0, 6.5))])
     handheld(cam, 0.04)
 
 def sh7():  # the garrison on the wall walk, watching
@@ -175,10 +183,10 @@ def sh7():  # the garrison on the wall walk, watching
     for i in range(8):
         F.box((0, i * 4, 5), (3, 4, 10)); F.box((-1.3, i * 4 - 1, 10.8), (0.5, 1.4, 1.6))
     for i, y in enumerate((3, 6.5, 10, 14, 18)):
-        F.person((0.3, y, 10), 90, random.choice(["blue", "wool", "green"]), "helmet" if i % 2 == 0 else "hood")
+        F.person((0.2, y, 10), -90, random.choice(["blue", "wool", "green"]), "helmet" if i % 2 == 0 else "hood")
     F.trebuchet(at=(-120, 40, 0), yaw=200)
-    cam, aim = portrait_cam((1.2, -2.5, 11.9), (-6, 14, 10.6), 30, 4, (0.3, 6.5, 11.5))
-    cam_path(cam, aim, [(1, (1.4, -3.5, 11.9), (-6, 14, 10.6)), (82, (1.0, -1.2, 11.8), (-12, 18, 10.2))])
+    cam, aim = portrait_cam((1.0, -3.5, 11.9), (-2.5, 16, 10.9), 30, 4, (0.2, 6.5, 11.5))
+    cam_path(cam, aim, [(1, (1.0, -3.5, 11.9), (-2.5, 16, 10.9)), (82, (0.9, -1.5, 11.8), (-5, 18, 10.6))])
 
 def sh8(): sh1()  # loop tail = sh1's pre-roll: ends exactly where the video starts
 
