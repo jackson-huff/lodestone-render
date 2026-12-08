@@ -57,7 +57,25 @@ def flat(name, color, rough=0.5, metal=0.0):
 
 WOOD = pbr("wood", "rough_wood", 0.6, tint=(0.85, 0.7, 0.55))
 WOOD_DARK = pbr("wood_dark", "rough_wood", 0.6, tint=(0.45, 0.33, 0.25))
-GROUND = pbr("ground", "forrest_ground_01", 0.12, coords="Object")
+GROUND = pbr("ground", "grass_ground", 0.18, tint=(0.95, 0.9, 0.75))
+_dirt = pbr("dirt_tmp", "grass_path_3", 0.15)
+def _mix_ground():
+    nt = GROUND.node_tree; N = nt.nodes; L = nt.links
+    out = N["Material Output"]; g_bsdf = N["Principled BSDF"]
+    # copy dirt nodes into the ground tree by rebuilding a second textured BSDF
+    tc = N.new("ShaderNodeTexCoord"); mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.15,) * 3
+    L.new(tc.outputs["Object"], mp.inputs[0])
+    b2 = N.new("ShaderNodeBsdfPrincipled"); base = f"{ASSETS}/grass_path_3/grass_path_3_"
+    d = tex(N, base + "diff_2k.jpg"); r = tex(N, base + "rough_2k.jpg", True)
+    for t_ in (d, r): L.new(mp.outputs[0], t_.inputs[0])
+    L.new(d.outputs[0], b2.inputs["Base Color"]); L.new(r.outputs[0], b2.inputs["Roughness"])
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 0.08; nz.inputs["Detail"].default_value = 6
+    L.new(tc.outputs["Object"], nz.inputs["Vector"])
+    ramp = N.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = 0.48; ramp.color_ramp.elements[1].position = 0.56
+    L.new(nz.outputs["Fac"], ramp.inputs[0])
+    mx = N.new("ShaderNodeMixShader"); L.new(ramp.outputs[0], mx.inputs[0])
+    L.new(g_bsdf.outputs[0], mx.inputs[1]); L.new(b2.outputs[0], mx.inputs[2]); L.new(mx.outputs[0], out.inputs[0])
+_mix_ground()
 ROCK = pbr("rock", "rock_wall_08", 0.5)
 WALL = pbr("wall", "castle_wall_slates", 0.25)
 IRON = flat("iron", (0.05, 0.045, 0.04), 0.45, 1.0)
@@ -111,14 +129,14 @@ wn = w.node_tree.nodes; wl = w.node_tree.links
 env = wn.new("ShaderNodeTexEnvironment")
 env.image = bpy.data.images.load(f"{ASSETS}/sky.hdr")
 mp = wn.new("ShaderNodeMapping"); tc = wn.new("ShaderNodeTexCoord")
-mp.inputs["Rotation"].default_value[2] = math.radians(120)
+mp.inputs["Rotation"].default_value[2] = math.radians(200)
 wl.new(tc.outputs["Generated"], mp.inputs[0]); wl.new(mp.outputs[0], env.inputs[0])
-wl.new(env.outputs[0], wn["Background"].inputs[0]); wn["Background"].inputs[1].default_value = 0.9
-w.mist_settings.start = 25; w.mist_settings.depth = 220
+wl.new(env.outputs[0], wn["Background"].inputs[0]); wn["Background"].inputs[1].default_value = 0.7
+w.mist_settings.start = 30; w.mist_settings.depth = 170
 
-bpy.ops.object.light_add(type="SUN", rotation=(math.radians(58), 0, math.radians(-35)))
-sun = bpy.context.active_object.data; sun.energy = 3.2; sun.angle = math.radians(2.5)
-sun.color = (1.0, 0.88, 0.72)
+bpy.ops.object.light_add(type="SUN", rotation=(math.radians(72), 0, math.radians(-120)))
+sun = bpy.context.active_object.data; sun.energy = 4.5; sun.angle = math.radians(1.5)
+sun.color = (1.0, 0.72, 0.45)
 
 # ---------- terrain ----------
 bpy.ops.mesh.primitive_plane_add(size=400)
@@ -130,6 +148,19 @@ t2 = bpy.data.textures.new("bumps", "CLOUDS"); t2.noise_scale = 1.6
 d2 = g.modifiers.new("d2", "DISPLACE"); d2.texture = t2; d2.strength = 0.15
 g.data.materials.append(GROUND)
 g.data.polygons.foreach_set("use_smooth", [True] * len(g.data.polygons))
+
+# grass tufts on a patch around the machine (hair particles, rendered as strands)
+bpy.ops.mesh.primitive_plane_add(size=70, location=(4, -4, 0.02))
+gp = bpy.context.active_object; gp.name = "grass_patch"
+gp.modifiers.new("s", "SUBSURF").levels = 4
+d3 = gp.modifiers.new("d", "DISPLACE"); d3.texture = t2; d3.strength = 0.15
+ps = gp.modifiers.new("grass", "PARTICLE_SYSTEM").particle_system.settings
+ps.type = "HAIR"; ps.count = 60000; ps.hair_length = 0.22; ps.use_advanced_hair = True
+ps.brownian_factor = 0.05; ps.factor_random = 0.25; ps.root_radius = 0.6; ps.tip_radius = 0.0
+ps.child_type = "INTERPOLATED"; ps.rendered_child_count = 6; ps.child_length_threshold = 0.4; ps.roughness_2 = 0.05
+GRASS = flat("grass", (0.32, 0.36, 0.12), 0.6)
+gp.data.materials.append(GRASS); ps.material = 1
+gp.show_instancer_for_render = False
 
 # distant hills
 for i in range(7):
@@ -146,17 +177,21 @@ def block(loc, size, mat=WALL):
     o = bpy.context.active_object; o.scale = size
     bpy.ops.object.transform_apply(scale=True); o.data.materials.append(mat); bevel(o, 0.08)
     return o
-cx, cy = -95, 20
+cx, cy = -165, 10
+bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1, location=(cx + 5, cy + 30, -14))
+_r = bpy.context.active_object; _r.scale = (45, 70, 20); bpy.ops.object.transform_apply(scale=True); _r.data.materials.append(GROUND)
+_r.data.polygons.foreach_set("use_smooth", [True] * len(_r.data.polygons))
+CZ = 5.5
 for i in range(9):
-    block((cx, cy + i * 7, 4), (3, 7, 12))
+    block((cx, cy + i * 7, 4 + CZ), (3, 7, 12))
     if i % 2 == 0:
         for k in range(3):
-            block((cx, cy + i * 7 - 2.3 + k * 2.3, 10.8), (3.2, 1.2, 1.6))
+            block((cx, cy + i * 7 - 2.3 + k * 2.3, 10.8 + CZ), (3.2, 1.2, 1.6))
 for ty in (cy - 4, cy + 30, cy + 60):
     tx = cx
-    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=4.2, depth=22, location=(tx, ty, 8))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=4.2, depth=22, location=(tx, ty, 8 + CZ))
     tw = bpy.context.active_object; tw.data.materials.append(WALL)
-    bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=4.8, depth=6, location=(tx, ty, 22))
+    bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=4.8, depth=6, location=(tx, ty, 22 + CZ))
     bpy.context.active_object.data.materials.append(WOOD_DARK)
 
 # scattered rocks and props near the machine
@@ -265,11 +300,11 @@ for f in range(REL + 1, 133, 2):
 
 # ---------- camera: crane in low, settle, then follow the throw ----------
 cam_d = bpy.data.cameras.new("cam"); cam = link(bpy.data.objects.new("cam", cam_d)); sc.camera = cam
-cam_d.dof.use_dof = True; cam_d.dof.aperture_fstop = 2.8
+cam_d.dof.use_dof = True; cam_d.dof.aperture_fstop = 5.6
 cam_d.sensor_width = 36
 aim = link(bpy.data.objects.new("aim", None))
 tr = cam.constraints.new("TRACK_TO"); tr.target = aim; tr.track_axis = "TRACK_NEGATIVE_Z"; tr.up_axis = "UP_Y"
-cam_d.dof.focus_object = aim
+focus = link(bpy.data.objects.new("focus", None)); focus.location = (0, 0, 3.5); cam_d.dof.focus_object = focus
 for f, loc, a, lens in [
     (1,   (16, -9, 0.9),  (2.0, 0, 1.2), 24),
     (40,  (13, -12, 2.6), (0, 0, 3.5),   28),
@@ -298,8 +333,8 @@ cn = sc.node_tree.nodes; cl = sc.node_tree.links
 for n in list(cn):
     cn.remove(n)
 rl = cn.new("CompositorNodeRLayers"); comp = cn.new("CompositorNodeComposite")
-mix = cn.new("CompositorNodeMixRGB"); mix.blend_type = "MIX"; mix.inputs[2].default_value = (0.78, 0.80, 0.84, 1)
-fac = cn.new("CompositorNodeMath"); fac.operation = "MULTIPLY"; fac.inputs[1].default_value = 0.55
+mix = cn.new("CompositorNodeMixRGB"); mix.blend_type = "MIX"; mix.inputs[2].default_value = (0.86, 0.74, 0.62, 1)
+fac = cn.new("CompositorNodeMath"); fac.operation = "MULTIPLY"; fac.inputs[1].default_value = 0.75
 cl.new(rl.outputs["Mist"], fac.inputs[0]); cl.new(fac.outputs[0], mix.inputs[0])
 cl.new(rl.outputs["Image"], mix.inputs[1]); cl.new(mix.outputs[0], comp.inputs[0])
 sc.render.image_settings.file_format = "PNG"

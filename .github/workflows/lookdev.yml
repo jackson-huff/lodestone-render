@@ -16,7 +16,7 @@ jobs:
     steps:
       - id: p
         run: |
-          if [ "${{ inputs.mode }}" = "still" ]; then echo 'chunks=["80-80"]' >> $GITHUB_OUTPUT
+          if [ "${{ inputs.mode }}" = "still" ]; then echo 'chunks=["1-1","80-80","110-110"]' >> $GITHUB_OUTPUT
           else echo 'chunks=["1-11","12-22","23-33","34-44","45-55","56-66","67-77","78-88","89-99","100-110","111-121","122-132"]' >> $GITHUB_OUTPUT; fi
   render:
     needs: plan
@@ -32,8 +32,8 @@ jobs:
       - name: CC0 assets (Poly Haven)
         run: |
           set -e; mkdir -p assets; B=https://dl.polyhaven.org/file/ph-assets
-          curl -sfL $B/HDRIs/hdr/2k/kloofendal_48d_partly_cloudy_puresky_2k.hdr -o assets/sky.hdr
-          for t in rough_wood forrest_ground_01 rock_wall_08 castle_wall_slates; do
+          curl -sfL $B/HDRIs/hdr/2k/qwantani_sunset_puresky_2k.hdr -o assets/sky.hdr
+          for t in rough_wood grass_ground grass_path_3 rock_wall_08 castle_wall_slates; do
             mkdir -p assets/$t
             for m in diff rough nor_gl; do curl -sfL $B/Textures/jpg/2k/$t/${t}_${m}_2k.jpg -o assets/$t/${t}_${m}_2k.jpg; done
           done
