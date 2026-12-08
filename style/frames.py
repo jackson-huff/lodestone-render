@@ -55,12 +55,12 @@ M = {}
 def mats():
     M["wood"] = pbr("wood", "rough_wood", 0.6, (0.85, 0.7, 0.55))
     M["wood_dark"] = pbr("wood_dark", "rough_wood", 0.6, (0.45, 0.33, 0.25))
-    M["ground"] = pbr("ground", "grass_ground", 0.18, (0.95, 0.9, 0.75), spec=0.15)
+    M["ground"] = pbr("ground", "grass_ground", 0.18, (0.78, 0.86, 0.55), spec=0.12)
     M["rock"] = pbr("rock", "rock_wall_08", 0.5)
     M["wall"] = pbr("wall", "castle_wall_slates", 0.25)
     M["iron"] = flat("iron", (0.05, 0.045, 0.04), 0.45, 1.0)
     M["rope"] = flat("rope", (0.42, 0.33, 0.2), 0.9, bump=0.3)
-    M["teal"] = flat("teal_cut", TEAL, 0.35, emit=0.6)
+    M["teal"] = flat("teal_cut", TEAL, 0.45, emit=0.12)
     M["parch"] = flat("parchment", PARCH, 0.9, bump=0.08)
     M["paper_ink"] = flat("paper_ink", PARCH, 1.0, emit=1.0)  # flat paper so only the ink lines read
     M["skin"] = flat("skin", (0.62, 0.42, 0.3), 0.55, bump=0.05)
@@ -74,6 +74,8 @@ def mats():
     M["fire"] = flat("fire", (1.0, 0.45, 0.1), 0.5, emit=25)
     M["water"] = flat("water", (0.1, 0.45, 0.8), 0.05, emit=1.5)
     M["stone_lt"] = flat("stone_lt", (0.7, 0.66, 0.6), 0.8, bump=0.4)
+    M["clay"] = flat("clay", (0.74, 0.52, 0.4), 0.65, bump=0.02)
+    M["eye"] = flat("eye", (0.02, 0.02, 0.02), 0.3)
 
 # ---------------- mesh helpers ----------------
 def smooth(o):
@@ -121,7 +123,7 @@ def before(): return set(bpy.context.scene.objects)
 def since(s): return [o for o in bpy.context.scene.objects if o not in s]
 
 # ---------------- worlds ----------------
-def world(hdr="sky", strength=0.7, rot=200, mist=(30, 170), haze=(0.86, 0.74, 0.62), haze_amt=0.5):
+def world(hdr="sky", strength=0.6, rot=200, mist=(45, 260), haze=(0.9, 0.76, 0.6), haze_amt=0.28):
     w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
     N = w.node_tree.nodes; L = w.node_tree.links
     env = N.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load(f"{ASSETS}/{hdr}.hdr")
@@ -131,7 +133,7 @@ def world(hdr="sky", strength=0.7, rot=200, mist=(30, 170), haze=(0.86, 0.74, 0.
     w.mist_settings.start, w.mist_settings.depth = mist
     sc["haze"] = (*haze, haze_amt)
 
-def sun(elev=18, az=-120, energy=4.5, color=(1.0, 0.72, 0.45), angle=1.5):
+def sun(elev=22, az=-120, energy=6.0, color=(1.0, 0.72, 0.45), angle=1.5):
     bpy.ops.object.light_add(type="SUN", rotation=(math.radians(90 - elev), 0, math.radians(az)))
     s = bpy.context.active_object.data; s.energy = energy; s.color = color; s.angle = math.radians(angle); return s
 
@@ -146,15 +148,33 @@ def point(loc, energy, color=(1.0, 0.55, 0.2), r=0.2):
 def studio():
     """Parchment cyclorama for diagram / cutaway shots."""
     w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
-    w.node_tree.nodes["Background"].inputs[0].default_value = (*NAVY, 1)
-    w.node_tree.nodes["Background"].inputs[1].default_value = 0.3
+    w.node_tree.nodes["Background"].inputs[0].default_value = (0.55, 0.45, 0.32, 1)
+    w.node_tree.nodes["Background"].inputs[1].default_value = 0.6
     w.mist_settings.start, w.mist_settings.depth = (200, 300); sc["haze"] = (0, 0, 0, 0)
-    bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 12, 0)); fl = bpy.context.active_object
-    fl.data.materials.append(M["parch"])
-    box((0, 40, 20), (80, 1, 40), "parch", 0)
+    # one bent sheet (floor curving up into a back wall) so no edge or horizon shows
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, 0)); fl = bpy.context.active_object
+    fl.scale = (600, 600, 1); bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.subdivide(number_cuts=60); bpy.ops.object.mode_set(mode="OBJECT")
+    for v in fl.data.vertices:
+        if v.co.y > 30: v.co.z = (v.co.y - 30) ** 2 / 40.0
+    smooth(fl); fl.data.materials.append(grid_paper())
     area((-8, -10, 14), (math.radians(50), 0, math.radians(-35)), 3500, 10)
     area((10, -6, 6), (math.radians(70), 0, math.radians(55)), 1200, 6, (0.85, 0.9, 1))
     area((0, 10, 12), (math.radians(-60), 0, 0), 1500, 8)
+
+def grid_paper():
+    """Parchment with faint ink drafting grid (Living Blueprint floor)."""
+    m = bpy.data.materials.new("grid_paper"); m.use_nodes = True; N = m.node_tree.nodes; L = m.node_tree.links
+    b = N["Principled BSDF"]; b.inputs["Roughness"].default_value = 0.9
+    tc = N.new("ShaderNodeTexCoord"); br = N.new("ShaderNodeTexBrick")
+    br.inputs["Color1"].default_value = (*PARCH, 1); br.inputs["Color2"].default_value = (0.83, 0.72, 0.54, 1)
+    br.inputs["Mortar"].default_value = (0.55, 0.42, 0.3, 1); br.inputs["Scale"].default_value = 0.5
+    br.inputs["Mortar Size"].default_value = 0.008; br.offset = 0; br.squash = 1
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 0.08
+    mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs["Factor"].default_value = 0.25
+    L.new(tc.outputs["Object"], br.inputs["Vector"]); L.new(tc.outputs["Object"], nz.inputs["Vector"])
+    L.new(br.outputs["Color"], mx.inputs[6]); L.new(nz.outputs["Color"], mx.inputs[7]); L.new(mx.outputs[2], b.inputs["Base Color"])
+    return m
 
 def terrain(patch=130, grass=160000):
     bpy.ops.mesh.primitive_plane_add(size=600); g = bpy.context.active_object
@@ -257,36 +277,44 @@ def trebuchet(arm_deg=52, sling_deg=None, built=1.0, at=(0, 0, 0), yaw=0, cut=Fa
     return root, pivot
 
 # ---------------- people (stylised, simple faces) ----------------
-def person(loc, yaw=0, cloth="wool", hat=None, pose="stand", h=1.75):
-    s0 = before(); k = h / 1.75
+PSTYLE = "b"  # "a" = faceless clay figures, "b" = stylised period people with simple faces
+
+def person(loc, yaw=0, cloth="wool", hat=None, pose="stand", h=1.75, style=None):
+    style = style or PSTYLE; s0 = before(); k = h / 1.75
+    skin = "clay" if style == "a" else "skin"
     for sx in (-0.11, 0.11):
-        cyl((sx * k, 0, 0.42 * k), 0.07 * k, 0.84 * k, "wool" if cloth != "red" else "blue")
-        box((sx * k, -0.04 * k, 0.04 * k), (0.12 * k, 0.24 * k, 0.08 * k), "wood_dark", 0.02)  # boots
-    bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=0.33 * k, radius2=0.19 * k, depth=0.75 * k, location=(0, 0, 1.12 * k))
-    t = bpy.context.active_object; t.data.materials.append(M[cloth]); smooth(t); bev(t, 0.02)
-    cyl((0, 0, 1.06 * k), 0.24 * k, 0.06 * k, "wood_dark")  # belt
-    sphere((0, 0, 1.5 * k), 0.17 * k, cloth, (1.4, 1.0, 0.55))  # shoulders
-    cyl((0, 0, 1.6 * k), 0.06 * k, 0.12 * k, "skin")
-    head = sphere((0, 0, 1.76 * k), 0.12 * k, "skin", (0.9, 1.0, 1.15))
-    bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.025 * k, depth=0.06 * k, location=(0, -0.12 * k, 1.75 * k), rotation=(math.radians(-80), 0, 0))
-    bpy.context.active_object.data.materials.append(M["skin"])  # nose
-    sphere((0, 0.02 * k, 1.8 * k), 0.125 * k, "wood_dark", (0.95, 1.0, 0.8))  # hair cap
+        cyl((sx * k, 0, 0.42 * k), 0.075 * k, 0.84 * k, skin if style == "a" else ("wool" if cloth != "red" else "blue"))
+        if style == "b": box((sx * k, -0.04 * k, 0.04 * k), (0.12 * k, 0.24 * k, 0.08 * k), "wood_dark", 0.02)
+    bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.31 * k, radius2=0.2 * k, depth=0.72 * k, location=(0, 0, 1.12 * k))
+    t = bpy.context.active_object; t.data.materials.append(M[cloth]); bev(t, 0.04)
+    if style == "b": cyl((0, 0, 1.0 * k), 0.25 * k, 0.06 * k, "wood_dark")  # belt
+    sphere((0, 0, 1.47 * k), 0.17 * k, cloth, (1.35, 0.95, 0.6))  # shoulders
+    cyl((0, 0, 1.58 * k), 0.06 * k, 0.12 * k, skin)
+    if style == "a":  # smooth egg head, no features: reads like a museum model figure
+        sphere((0, 0, 1.76 * k), 0.13 * k, "clay", (0.92, 0.95, 1.2), 32)
+    else:
+        sphere((0, 0, 1.76 * k), 0.13 * k, "skin", (0.92, 0.95, 1.12), 32)
+        for ex in (-0.045, 0.045): sphere((ex * k, -0.115 * k, 1.79 * k), 0.017 * k, "eye", seg=12)
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.022 * k, depth=0.05 * k, location=(0, -0.13 * k, 1.75 * k), rotation=(math.radians(-80), 0, 0))
+        bpy.context.active_object.data.materials.append(M["skin"])
+        if hat not in ("helmet", "hood"): sphere((0, 0.025 * k, 1.81 * k), 0.135 * k, "wood_dark", (0.97, 1.0, 0.8))  # hair
+        if hat == "crown": sphere((0, -0.07 * k, 1.68 * k), 0.08 * k, "wood_dark", (1.1, 0.7, 0.9))  # beard
     arms = {"stand": (8, 8), "point": (95, 10), "pull": (60, 60), "raise": (160, 10), "carry": (40, 40)}[pose]
     for side, ang in zip((-1, 1), arms):
         a = math.radians(ang)
-        p0 = Vector((side * 0.27 * k, 0, 1.5 * k)); p1 = p0 + Vector((side * 0.05 * k, -math.sin(a) * 0.62 * k, -math.cos(a) * 0.62 * k))
-        beam(p0, p1, 0.11 * k, 0.11 * k, cloth); sphere(p1, 0.055 * k, "skin")
+        p0 = Vector((side * 0.26 * k, 0, 1.47 * k)); p1 = p0 + Vector((side * 0.05 * k, -math.sin(a) * 0.6 * k, -math.cos(a) * 0.6 * k))
+        beam(p0, p1, 0.1 * k, 0.1 * k, cloth); sphere(p1, 0.055 * k, skin)
     if hat == "crown":
         cyl((0, 0, 1.9 * k), 0.12 * k, 0.07 * k, "gold")
         for i in range(6):
             a = i * math.pi / 3; bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.025 * k, depth=0.08 * k, location=(math.cos(a) * 0.11 * k, math.sin(a) * 0.11 * k, 1.96 * k))
             bpy.context.active_object.data.materials.append(M["gold"])
-        bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=0.42 * k, radius2=0.3 * k, depth=1.1 * k, location=(0, 0.06 * k, 1.0 * k))
-        bpy.context.active_object.data.materials.append(M["red"])  # cloak
+        bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.44 * k, radius2=0.26 * k, depth=1.15 * k, location=(0, 0.1 * k, 0.98 * k))
+        bpy.context.active_object.data.materials.append(M["red"]); smooth(bpy.context.active_object)  # cloak
     elif hat == "helmet":
-        sphere((0, 0, 1.83 * k), 0.14 * k, "steel", (1, 1, 0.9)); cyl((0, -0.1 * k, 1.75 * k), 0.012 * k, 0.12 * k, "steel")
+        sphere((0, 0.01 * k, 1.82 * k), 0.145 * k, "steel", (1, 1, 0.85)); cyl((0, -0.13 * k, 1.75 * k), 0.012 * k, 0.12 * k, "steel")
     elif hat == "hood":
-        sphere((0, 0.02 * k, 1.8 * k), 0.15 * k, cloth, (1, 1.05, 1.1))
+        sphere((0, 0.03 * k, 1.8 * k), 0.155 * k, cloth, (1, 1.05, 1.1))
     root = empty("person", loc)
     parts = [o for o in since(s0) if o is not root]; parent(parts, root)
     root.rotation_euler.z = math.radians(yaw); return root
@@ -320,7 +348,9 @@ def camera(loc, aim, lens=35, fstop=None, focus=None, portrait=False):
 def ink_mode(objs, thickness=2.0, paper=True):
     """Freestyle ink lines; objects listed become flat paper so only lines show (Blueprint Open)."""
     sc.render.use_freestyle = True; sc.render.line_thickness_mode = "ABSOLUTE"; sc.render.line_thickness = thickness
-    ls = sc.view_layers[0].freestyle_settings.linesets[0]
+    fs = sc.view_layers[0].freestyle_settings
+    ls = fs.linesets[0] if len(fs.linesets) else fs.linesets.new("ink")
+    if ls.linestyle is None: ls.linestyle = bpy.data.linestyles.new("ink")
     ls.select_by_visibility = True; ls.select_crease = True; ls.select_silhouette = True; ls.select_border = True
     ls.linestyle.color = INK; ls.linestyle.thickness = thickness
     ls.linestyle.geometry_modifiers.new("jit", "PERLIN_NOISE_1D").amplitude = 0.6  # hand-drawn wobble
@@ -335,7 +365,7 @@ def render(samples=64):
     c.max_bounces = 5; c.diffuse_bounces = 2; c.glossy_bounces = 2
     sc.render.resolution_percentage = RES
     sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
-    sc.view_settings.exposure = sc.get("exposure", -0.35)
+    sc.view_settings.exposure = sc.get("exposure", -0.15)
     hz = sc.get("haze", (0.86, 0.74, 0.62, 0.5))
     if hz[3] > 0:
         sc.view_layers[0].use_pass_mist = True; sc.use_nodes = True
@@ -365,10 +395,10 @@ def L01_establishing():
     camera((38, -30, 7), (-40, 20, 8), 28)
 
 def L02_edward():
-    golden(); terrain(grass=60000); castle()
-    person((0, 0, 0), 250, "red", "crown", "point", 1.85)
-    for i, x in enumerate((1.5, 2.6)): person((x, 1.2 + i, 0), 245, "blue", "helmet")
-    camera((3.2, -3.0, 1.75), (-1.0, 0.6, 1.75), 65, 2.0, (0, 0, 1.75))
+    golden(); terrain(grass=90000); castle()
+    person((0, 0, 0), 20, "red", "crown", "point", 1.85)
+    for i, x in enumerate((1.4, 2.4)): person((x, 1.4 + i, 0), 10, "blue", "helmet")
+    camera((1.0, -3.4, 1.6), (-0.5, 0, 1.6), 50, 2.0, (0, 0, 1.7))
 
 def L03_raising():
     golden(); terrain(); castle()
@@ -432,20 +462,23 @@ def L10_night():
 
 def L11_defenders():
     dawn(); terrain(grass=0)
-    for i in range(6):
-        box((0, i * 4, 5), (3, 4, 10)); box((0, i * 4 - 1, 10.8), (3.2, 1.4, 1.6))
-    for i, y in enumerate((2, 6.5, 11, 15)): person((0.6, y, 10), 95, random.choice(["blue", "wool"]), "helmet", "point" if i == 1 else "stand")
-    trebuchet(at=(-140, -30, 0), yaw=200)
-    camera((4.5, -4, 11.5), (-30, 10, 8), 35, 2.8, (0.6, 2, 11.5))
+    for i in range(8):
+        box((0, i * 4, 5), (3, 4, 10)); box((-1.3, i * 4 - 1, 10.8), (0.5, 1.4, 1.6))
+    for i, y in enumerate((3, 6.5, 10, 14, 18)): person((0.3, y, 10), 90, random.choice(["blue", "wool", "green"]), "helmet" if i % 2 == 0 else "hood", "point" if i == 1 else "stand")
+    trebuchet(at=(-120, 40, 0), yaw=200)
+    camera((1.2, -2.5, 11.9), (-6, 14, 10.6), 30, 4, (0.3, 6.5, 11.5))
 
 def L12_impact():
-    golden(); terrain(grass=0)
-    for i in range(6): box((0, i * 4 - 10, 5), (3, 4, 10))
-    for i in range(70):  # debris frozen mid-air
-        a = random.random() * 6.283; r = random.uniform(0.2, 4)
-        rock((2 + r * 0.8, -1 + r * math.cos(a), 5 + r * math.sin(a)), random.uniform(0.06, 0.35), "wall")
-    sphere((1.6, -1, 5), 0.6, "rock")
-    camera((16, -12, 4), (1, -1, 5), 50, 4, (1.6, -1, 5))
+    golden(); terrain(grass=60000); castle(cx=-60, cy=-30, cz=0, crag=False, length=10)
+    hole = sphere((-60, 2, 8), 3.0, "stone_lt"); hole.hide_render = True
+    for o in bpy.context.scene.objects:
+        if o.type == "MESH" and o.name.startswith("Cube") and abs(o.location.y - 2) < 9:
+            b = o.modifiers.new("hole", "BOOLEAN"); b.object = hole; b.operation = "DIFFERENCE"; b.solver = "EXACT"
+    for i in range(90):  # debris frozen mid-air, blown inward and outward
+        a = random.random() * 6.283; r = random.uniform(0.5, 7)
+        rock((-58 + r * 0.9, 2 + r * math.cos(a), 8 + r * math.sin(a) * 0.8), random.uniform(0.08, 0.45), "stone_lt")
+    sphere((-57, 2, 8), 0.9, "rock")
+    camera((-30, -22, 3), (-58, 2, 8), 45, 5.6, (-58, 2, 8))
 
 def L13_release():
     golden(); terrain(); castle()
@@ -466,40 +499,45 @@ def S02_counterweight():
     camera((-5.5, -6.5, 2.5), (-2.4, 0, 3.2), 40, 3.2, (-2.4, 0, 3.2), portrait=True)
 
 def S03_screw():
-    studio()
-    cyl((0, 0, 2.5), 0.9, 9, "wood", (0, math.radians(60), 0))
-    # helix: screw thread built from a spiral of small boxes along the axis
-    for i in range(120):
-        t = i / 119; a = t * 6.283 * 6; ax = Vector((math.sin(math.radians(60)), 0, math.cos(math.radians(60))))
-        c = Vector((0, 0, 2.5)) + ax * (t - 0.5) * 9
-        p = c + Vector((math.cos(a) * 0.6 * math.cos(math.radians(60)), math.sin(a) * 0.6, -math.cos(a) * 0.6 * math.sin(math.radians(60))))
-        box(p, (0.25, 0.25, 0.06), "wood_dark", 0.01)
-        if i % 3 == 0 and t < 0.8: sphere(p + Vector((0, 0, -0.1)), 0.12, "water")
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -1.2, 2.5)); cut = bpy.context.active_object; cut.scale = (12, 2, 12)
-    cut.hide_render = True
-    for o in bpy.context.scene.objects:
-        if o.name.startswith("Cylinder"):
-            b = o.modifiers.new("cut", "BOOLEAN"); b.object = cut; b.operation = "DIFFERENCE"; b.solver = "EXACT"
-    cut.data.materials.append(M["teal"])
-    box((-4.5, 0, -0.2), (4, 4, 0.6), "water", 0)
-    camera((3, -12, 4), (0, 0, 2.5), 45, portrait=True)
+    studio(); TILT = math.radians(55)
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, 0)); bl = bpy.context.active_object
+    bl.scale = (0.8, 0.06, 1); bpy.ops.object.transform_apply(scale=True)
+    for v in bl.data.vertices: v.co.x += 0.55
+    sc_ = bl.modifiers.new("helix", "SCREW"); sc_.angle = math.radians(360); sc_.screw_offset = 1.4; sc_.iterations = 6; sc_.steps = 48; sc_.render_steps = 48
+    bl.modifiers.new("th", "SOLIDIFY").thickness = 0.08; bl.data.materials.append(M["wood"])
+    shaft = cyl((0, 0, 4.2), 0.18, 8.6, "wood_dark")
+    tube = cyl((0, 0, 4.2), 1.05, 8.6, "wood", v=64); tube.modifiers.new("sh", "SOLIDIFY").thickness = 0.12
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -2, 4.2)); cutter = bpy.context.active_object; cutter.scale = (6, 4, 12)
+    cutter.hide_render = True; cutter.data.materials.append(M["teal"])
+    b = tube.modifiers.new("cut", "BOOLEAN"); b.object = cutter; b.operation = "DIFFERENCE"; b.solver = "EXACT"; b.material_mode = "TRANSFER"
+    for i in range(6):  # water caught in each turn of the blade
+        sphere((0.6 * math.cos(i), 0.6 * math.sin(i) + 0.3, 0.9 + i * 1.4), 0.38, "water", (1.4, 1.0, 0.5))
+    rt = empty("screw"); parent([bl, shaft, tube, cutter] + [o for o in bpy.context.scene.objects if o.name.startswith("Sphere")], rt)
+    rt.rotation_euler.y = -TILT; rt.location = (2, 0, 0.6)
+    box((4, 0, 0.1), (4, 4, 0.4), "water", 0)
+    camera((6, -14, 6), (0, 0, 3.2), 40, portrait=True)
 
 def S04_pantheon():
     studio(); s0 = before()
-    cyl((0, 0, 4), 10, 8, "stone_lt", v=64)
-    sphere((0, 0, 8), 10, "stone_lt", seg=64)
+    cyl((0, 0, 4), 10, 8, "stone_lt", v=96)
+    sphere((0, 0, 8), 10, "stone_lt", seg=96)
+    for i in range(16):  # ribs of coffers, inside the dome
+        a = i * math.pi / 8; box((math.cos(a) * 9.2, math.sin(a) * 9.2, 12), (0.5, 0.5, 6), "stone_lt", 0.02).rotation_euler.z = a
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -12, 8)); cut = bpy.context.active_object; cut.scale = (40, 24, 40); cut.hide_render = True
     cut.data.materials.append(M["teal"])
     for o in since(s0):
         if o.type == "MESH" and o is not cut:
-            so = o.modifiers.new("shell", "SOLIDIFY"); so.thickness = 1.4
+            if o.name.startswith(("Cylinder", "Sphere")): o.modifiers.new("shell", "SOLIDIFY").thickness = 1.4
             b = o.modifiers.new("cut", "BOOLEAN"); b.object = cut; b.operation = "DIFFERENCE"; b.solver = "EXACT"; b.material_mode = "TRANSFER"
-    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=2.2, depth=6, location=(0, 0, 17.5)); oc = bpy.context.active_object; oc.hide_render = True
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=2.2, depth=6, location=(0, 0, 17.5)); oc = bpy.context.active_object; oc.hide_render = True
     for o in since(s0):
         if o.name.startswith("Sphere"):
             b = o.modifiers.new("oculus", "BOOLEAN"); b.object = oc; b.operation = "DIFFERENCE"; b.solver = "EXACT"
-    person((2, 2, 0), 180, "wool", None, "point", 1.75)
-    camera((0, -38, 9), (0, 0, 9), 35, portrait=True)
+    bpy.ops.object.light_add(type="SPOT", location=(3, 3, 30)); sp = bpy.context.active_object
+    sp.data.energy = 40000; sp.data.spot_size = math.radians(8); sp.data.color = (1, 0.85, 0.6)
+    sp.rotation_euler = (math.radians(-6), math.radians(6), 0)
+    for i, x in enumerate((-3, 0.5, 3.5)): person((x, 2 + i, 0), 180 + i * 30, random.choice(["wool", "blue", "green"]))
+    camera((14, -34, 7), (0, 0, 8), 32, portrait=True)
 
 def S05_wall_section():
     studio(); s0 = before()
@@ -515,9 +553,23 @@ def S06_loop_wide():
     trebuchet(arm_deg=52)
     camera((20, -10, 1.2), (0, 0, 9), 24, portrait=True)
 
+def _lineup(style):
+    global PSTYLE; PSTYLE = style
+    golden(); terrain(grass=90000); castle()
+    cast = [("red", "crown", "point", 1.85), ("blue", "helmet", "stand", 1.8), ("wool", "hood", "carry", 1.7), ("green", None, "pull", 1.75), ("wool", None, "raise", 1.72)]
+    for i, (c, hat, pose, h) in enumerate(cast): person((-3.2 + i * 1.6, 0, 0), 15 - i * 6, c, hat, pose, h)
+    trebuchet(at=(4, 14, 0), yaw=20)
+    camera((0, -9, 1.7), (0, 0, 1.2), 45, 4, (0, 0, 1.3))
+
+def P01_people_clay(): _lineup("a")
+def P02_people_stylised(): _lineup("b")
+def L03b_raising_clay():
+    global PSTYLE; PSTYLE = "a"; L03_raising()
+
 FRAMES = {f.__name__: f for f in [L01_establishing, L02_edward, L03_raising, L04_blueprint, L05_ink_to_3d, L06_cutaway,
           L07_exploded, L08_naive_fails, L09_the_test, L10_night, L11_defenders, L12_impact, L13_release, L14_thumb_base,
-          S01_first_frame, S02_counterweight, S03_screw, S04_pantheon, S05_wall_section, S06_loop_wide]}
+          S01_first_frame, S02_counterweight, S03_screw, S04_pantheon, S05_wall_section, S06_loop_wide,
+          P01_people_clay, P02_people_stylised, L03b_raising_clay]}
 
 mats()
 FRAMES[FID]()

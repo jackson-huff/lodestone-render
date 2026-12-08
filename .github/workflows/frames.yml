@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: p
         run: |
-          if [ "${{ inputs.ids }}" = "all" ]; then IDS=$(grep -oE '^def ([LS][0-9]{2}_[a-z0-9_]+)' style/frames.py | cut -d' ' -f2); else IDS="${{ inputs.ids }}"; fi
+          if [ "${{ inputs.ids }}" = "all" ]; then IDS=$(grep -oE '^def ([LSP][0-9]{2}b?_[a-z0-9_]+)' style/frames.py | cut -d' ' -f2); else IDS="${{ inputs.ids }}"; fi
           echo "ids=$(printf '%s\n' $IDS | jq -R . | jq -sc .)" >> $GITHUB_OUTPUT
   render:
     needs: plan
