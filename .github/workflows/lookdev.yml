@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Blender 4.5 LTS
-        run: curl -sL https://download.blender.org/release/Blender4.5/blender-4.5.9-linux-x64.tar.xz | tar -xJ
+        run: for i in 1 2 3 4; do curl -sfL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.9-linux-x64.tar.xz | tar -xJ && break; sleep 10; done
       - name: CC0 assets (Poly Haven)
         run: |
           set -e; mkdir -p assets; B=https://dl.polyhaven.org/file/ph-assets
