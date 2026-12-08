@@ -74,6 +74,7 @@ def _mix_ground():
     ramp = N.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = 0.48; ramp.color_ramp.elements[1].position = 0.56
     L.new(nz.outputs["Fac"], ramp.inputs[0])
     mx = N.new("ShaderNodeMixShader"); L.new(ramp.outputs[0], mx.inputs[0])
+    for _b in (g_bsdf, b2): _b.inputs["Specular IOR Level"].default_value = 0.15
     L.new(g_bsdf.outputs[0], mx.inputs[1]); L.new(b2.outputs[0], mx.inputs[2]); L.new(mx.outputs[0], out.inputs[0])
 _mix_ground()
 ROCK = pbr("rock", "rock_wall_08", 0.5)
@@ -150,14 +151,14 @@ g.data.materials.append(GROUND)
 g.data.polygons.foreach_set("use_smooth", [True] * len(g.data.polygons))
 
 # grass tufts on a patch around the machine (hair particles, rendered as strands)
-bpy.ops.mesh.primitive_plane_add(size=70, location=(4, -4, 0.02))
+bpy.ops.mesh.primitive_plane_add(size=130, location=(0, 0, 0.02))
 gp = bpy.context.active_object; gp.name = "grass_patch"
 gp.modifiers.new("s", "SUBSURF").levels = 4
 d3 = gp.modifiers.new("d", "DISPLACE"); d3.texture = t2; d3.strength = 0.15
 ps = gp.modifiers.new("grass", "PARTICLE_SYSTEM").particle_system.settings
-ps.type = "HAIR"; ps.count = 60000; ps.hair_length = 0.22; ps.use_advanced_hair = True
+ps.type = "HAIR"; ps.count = 160000; ps.hair_length = 0.22; ps.use_advanced_hair = True
 ps.brownian_factor = 0.05; ps.factor_random = 0.25; ps.root_radius = 0.6; ps.tip_radius = 0.0
-ps.child_type = "INTERPOLATED"; ps.rendered_child_count = 6; ps.child_length_threshold = 0.4; ps.roughness_2 = 0.05
+ps.child_type = "INTERPOLATED"; ps.rendered_child_count = 4; ps.child_length_threshold = 0.4; ps.roughness_2 = 0.05
 GRASS = flat("grass", (0.32, 0.36, 0.12), 0.6)
 gp.data.materials.append(GRASS); ps.material = 1
 gp.show_instancer_for_render = False
@@ -326,7 +327,7 @@ cy.max_bounces = 4; cy.diffuse_bounces = 2; cy.glossy_bounces = 2; cy.transmissi
 sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = 0.4
 sc.render.resolution_x, sc.render.resolution_y = 1920, 1080
 sc.render.resolution_percentage = RES
-sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
+sc.view_settings.exposure = -0.35; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
 sc.view_layers[0].use_pass_mist = True
 sc.use_nodes = True
 cn = sc.node_tree.nodes; cl = sc.node_tree.links
@@ -334,7 +335,7 @@ for n in list(cn):
     cn.remove(n)
 rl = cn.new("CompositorNodeRLayers"); comp = cn.new("CompositorNodeComposite")
 mix = cn.new("CompositorNodeMixRGB"); mix.blend_type = "MIX"; mix.inputs[2].default_value = (0.86, 0.74, 0.62, 1)
-fac = cn.new("CompositorNodeMath"); fac.operation = "MULTIPLY"; fac.inputs[1].default_value = 0.75
+fac = cn.new("CompositorNodeMath"); fac.operation = "MULTIPLY"; fac.inputs[1].default_value = 0.5
 cl.new(rl.outputs["Mist"], fac.inputs[0]); cl.new(fac.outputs[0], mix.inputs[0])
 cl.new(rl.outputs["Image"], mix.inputs[1]); cl.new(mix.outputs[0], comp.inputs[0])
 sc.render.image_settings.file_format = "PNG"
