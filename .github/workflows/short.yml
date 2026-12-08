@@ -1,0 +1,59 @@
+name: lodestone-short
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { description: "preview (1 frame per shot) or full", default: preview }
+      res: { default: "67" }
+      shots: { description: "space-separated shots, or 'all'", default: all }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { chunks: "${{ steps.p.outputs.chunks }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - id: p
+        run: |
+          python3 - <<'PY' >> $GITHUB_OUTPUT
+          import json, re
+          src = open("short/warwolf.py").read()
+          shots = eval(re.search(r"SHOTS = (\{.*?\})\n", src, re.S).group(1))
+          want = "${{ inputs.shots }}".split()
+          out = []
+          for s, (a, b) in shots.items():
+              if want != ["all"] and s not in want: continue
+              if "${{ inputs.mode }}" == "preview":
+                  m = (a + b) // 2; out.append(f"{s}:{m}:{m}")
+              else:
+                  for f in range(a, b + 1, 24): out.append(f"{s}:{f}:{min(f + 23, b)}")
+          print("chunks=" + json.dumps(out))
+          PY
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { c: "${{ fromJson(needs.plan.outputs.chunks) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Render
+        run: |
+          IFS=: read SHOT A B <<< "${{ matrix.c }}"; S=$(date +%s)
+          ./blender-4.5.9-linux-x64/blender -b -P short/warwolf.py -- $PWD/assets $PWD/out $SHOT ${{ inputs.res }} $A $B 2>&1 | grep -E "Error|Traceback|File \"|Saved" | tail -8
+          echo "${{ matrix.c }}: $(( $(date +%s)-S )) s" >> $GITHUB_STEP_SUMMARY
+          N=$(ls out/*.png | wc -l); test $N -eq $((B-A+1)); echo "ART=c-${SHOT}-${A}" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ env.ART }}", path: out/, retention-days: 7 }
+  assemble:
+    needs: render
+    if: inputs.mode == 'full' && inputs.shots == 'all'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "c-*", path: frames, merge-multiple: true }
+      - run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          fc-list | grep -i dejavu | head -2
+          python3 short/assemble.py frames episodes/S001 warwolf_short.mp4
+      - uses: actions/upload-artifact@v4
+        with: { name: warwolf-short, path: warwolf_short.mp4 }

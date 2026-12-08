@@ -13,6 +13,7 @@ jobs:
     outputs: { ids: "${{ steps.p.outputs.ids }}" }
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup   # warms the cache once for the matrix
       - id: p
         run: |
           if [ "${{ inputs.ids }}" = "all" ]; then IDS=$(grep -oE '^def ([LSP][0-9]{2}b?_[a-z0-9_]+)' style/frames.py | cut -d' ' -f2); else IDS="${{ inputs.ids }}"; fi
@@ -23,15 +24,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { id: "${{ fromJson(needs.plan.outputs.ids) }}" } }
     steps:
       - uses: actions/checkout@v4
-      - name: Blender 4.5 LTS
-        run: for i in 1 2 3 4; do curl -sfL --retry 3 https://download.blender.org/release/Blender4.5/blender-4.5.9-linux-x64.tar.xz | tar -xJ && break; sleep 10; done
-      - name: CC0 assets (Poly Haven)
-        run: |
-          set -e; mkdir -p assets; B=https://dl.polyhaven.org/file/ph-assets
-          curl -sfL --retry 3 $B/HDRIs/hdr/2k/qwantani_sunset_puresky_2k.hdr -o assets/sky.hdr
-          curl -sfL --retry 3 $B/HDRIs/hdr/2k/qwantani_dawn_puresky_2k.hdr -o assets/dawn.hdr
-          for t in rough_wood grass_ground rock_wall_08 castle_wall_slates; do mkdir -p assets/$t
-            for m in diff rough nor_gl; do curl -sfL --retry 3 $B/Textures/jpg/2k/$t/${t}_${m}_2k.jpg -o assets/$t/${t}_${m}_2k.jpg; done; done
+      - uses: ./.github/actions/setup
       - name: Render
         run: |
           S=$(date +%s)

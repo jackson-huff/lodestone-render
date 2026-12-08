@@ -1,0 +1,24 @@
+name: lodestone-setup
+description: Blender 4.5 LTS + CC0 Poly Haven assets, cached so 20 parallel jobs don't hammer the download servers
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      id: c
+      with: { path: "blender-4.5.9-linux-x64\nassets", key: lodestone-blender-4.5.9-assets-v2 }
+    - if: steps.c.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        F=Blender4.5/blender-4.5.9-linux-x64.tar.xz
+        for i in 1 2 3 4 5 6; do
+          for M in https://download.blender.org/release https://mirrors.ocf.berkeley.edu/blender/release https://ftp.nluug.nl/pub/graphics/blender/release https://mirror.clarkson.edu/blender/release; do
+            curl -sfL --retry 2 $M/$F -o b.tar.xz && tar -xJf b.tar.xz && rm b.tar.xz && break 2
+            sleep $((RANDOM % 15 + 5))
+          done
+        done
+        test -x blender-4.5.9-linux-x64/blender
+        set -e; mkdir -p assets; B=https://dl.polyhaven.org/file/ph-assets
+        curl -sfL --retry 5 $B/HDRIs/hdr/2k/qwantani_sunset_puresky_2k.hdr -o assets/sky.hdr
+        curl -sfL --retry 5 $B/HDRIs/hdr/2k/qwantani_dawn_puresky_2k.hdr -o assets/dawn.hdr
+        for t in rough_wood grass_ground rock_wall_08 castle_wall_slates; do mkdir -p assets/$t
+          for m in diff rough nor_gl; do curl -sfL --retry 5 $B/Textures/jpg/2k/$t/${t}_${m}_2k.jpg -o assets/$t/${t}_${m}_2k.jpg; done; done

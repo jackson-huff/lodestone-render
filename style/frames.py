@@ -217,6 +217,7 @@ def castle(cx=-165, cy=10, cz=5.5, crag=True, length=9):
     return parts
 
 # ---------------- the trebuchet ----------------
+TREB = {}
 def trebuchet(arm_deg=52, sling_deg=None, built=1.0, at=(0, 0, 0), yaw=0, cut=False, explode=0.0):
     """arm_deg: + = long end down (cocked). built<1 leaves the arm off (under construction)."""
     s0 = before(); AX = 6.0; LONG, SHORT = 9.0, 2.6
@@ -269,6 +270,8 @@ def trebuchet(arm_deg=52, sling_deg=None, built=1.0, at=(0, 0, 0), yaw=0, cut=Fa
     hang.constraints.new("COPY_ROTATION").target = empty("upright")
     tip.rotation_euler = (0, math.radians(sling_deg if sling_deg is not None else -arm_deg), 0)
     root.rotation_euler.z = math.radians(yaw)
+    TREB.update(root=root, pivot=pivot, tip=tip, hang=hang, arm=arm_parts, frame=frame_parts, cw=cw,
+                stone=[o for o in since(s3) if o.name.startswith("Sphere")])
     if explode:
         for o in arm_parts: o.location.z += explode * 1.2
         hang.location.z -= explode * 1.5; tip.location.x += explode * 1.5
@@ -359,7 +362,8 @@ def ink_mode(objs, thickness=2.0, paper=True):
             if o.type == "MESH":
                 o.data.materials.clear(); o.data.materials.append(M["paper_ink"])
 
-def render(samples=64):
+def render(samples=64, anim=None):
+    """anim=(f0, f1, prefix) renders an image sequence instead of one still."""
     c = sc.cycles; sc.render.engine = "CYCLES"; c.device = "CPU"; c.samples = samples
     c.use_adaptive_sampling = True; c.adaptive_threshold = 0.03; c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"
     c.max_bounces = 5; c.diffuse_bounces = 2; c.glossy_bounces = 2
@@ -376,8 +380,15 @@ def render(samples=64):
         f = N.new("CompositorNodeMath"); f.operation = "MULTIPLY"; f.inputs[1].default_value = hz[3]
         L.new(rl.outputs["Mist"], f.inputs[0]); L.new(f.outputs[0], mx.inputs[0])
         L.new(rl.outputs["Image"], mx.inputs[1]); L.new(mx.outputs[0], comp.inputs[0])
-    sc.render.image_settings.file_format = "PNG"; sc.render.filepath = os.path.join(OUT, FID + ".png")
-    bpy.ops.render.render(write_still=True)
+    sc.render.image_settings.file_format = "PNG"
+    if anim:
+        sc.frame_start, sc.frame_end = anim[0], anim[1]; sc.render.fps = 24
+        sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = 0.5
+        sc.render.filepath = os.path.join(OUT, anim[2] + "_")
+        bpy.ops.render.render(animation=True)
+    else:
+        sc.render.filepath = os.path.join(OUT, FID + ".png")
+        bpy.ops.render.render(write_still=True)
 
 # =============== the frames ===============
 def golden(): world("sky"); sun()
@@ -571,6 +582,7 @@ FRAMES = {f.__name__: f for f in [L01_establishing, L02_edward, L03_raising, L04
           S01_first_frame, S02_counterweight, S03_screw, S04_pantheon, S05_wall_section, S06_loop_wide,
           P01_people_clay, P02_people_stylised, L03b_raising_clay]}
 
-mats()
-FRAMES[FID]()
-render()
+if __name__ == "__main__":
+    mats()
+    FRAMES[FID]()
+    render()
