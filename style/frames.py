@@ -203,7 +203,7 @@ def terrain(patch=130, grass=160000):
 
 def castle(cx=-165, cy=10, cz=5.5, crag=True, length=9):
     if crag:
-        c = sphere((cx + 5, cy + 30, cz - 19.5), 1, "rock", seg=64); c.scale = (45, 70, 22); bpy.ops.object.transform_apply(scale=True)
+        c = sphere((cx + 5, cy + 30, cz - 19.5), 1, "ground", seg=64); c.scale = (45, 70, 22); bpy.ops.object.transform_apply(scale=True)
         tt = bpy.data.textures.new("crag", "VORONOI"); tt.noise_scale = 0.25
         dd = c.modifiers.new("d", "DISPLACE"); dd.texture = tt; dd.strength = 3
     parts = []
@@ -365,7 +365,7 @@ def ink_mode(objs, thickness=2.0, paper=True):
 
 def render(samples=64, anim=None):
     """anim=(f0, f1, prefix) renders an image sequence instead of one still."""
-    c = sc.cycles; sc.render.engine = "CYCLES"; c.device = "CPU"; c.samples = samples
+    c = sc.cycles; sc.render.engine = "CYCLES"; c.device = sc.get("device", "CPU"); c.samples = samples
     c.use_adaptive_sampling = True; c.adaptive_threshold = 0.03; c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"
     c.max_bounces = 5; c.diffuse_bounces = 2; c.glossy_bounces = 2
     sc.render.resolution_percentage = RES
@@ -498,9 +498,18 @@ def L13_release():
     trebuchet(arm_deg=-55, sling_deg=-150)
     camera((12.5, -14.5, 4.2), (0, 0, 7), 30, 5.6, (0, 0, 5))
 
-def L14_thumb_base():
-    golden(); terrain(grass=60000); trebuchet(arm_deg=48, cut=True)
-    camera((-7, -9, 1.0), (-1.5, 0, 5.5), 22)
+def L14_thumb_base():  # thumbnail plate: hero machine mid-throw, stone + teal path, castle; sky left clear for 2-3 words
+    golden(); terrain(grass=90000); castle(cx=-120, cy=-20)
+    trebuchet(arm_deg=-48, sling_deg=-170)
+    cu = bpy.data.curves.new("arc", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = 0.14
+    sp = cu.splines.new("POLY"); n = 40; sp.points.add(n - 1)
+    for k in range(n):
+        t = k / (n - 1); sp.points[k].co = (5 - t * 60, 0, 13 + 26 * t - 22 * t * t, 1)
+    o = bpy.data.objects.new("arc", cu); bpy.context.collection.objects.link(o); o.data.materials.append(M["teal"])
+    sphere((-12, 0, 21.5), 0.6, "rock")
+    for o in TREB["stone"]: o.hide_render = True  # the stone has left the sling
+    for i in range(3): person((4 + i * 1.3, -4 - i * 0.6, 0), 120, random.choice(["wool", "blue"]), None, "raise" if i == 1 else "stand")
+    camera((15, -17, 0.8), (-6, 0, 9), 18, 8, (0, 0, 5))
 
 def S01_first_frame():
     golden(); terrain(); castle()
