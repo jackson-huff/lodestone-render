@@ -231,7 +231,7 @@ def scatter(P, keys, n, area, avoid=(), scale=(0.8, 1.3), min_h=-0.2, max_h=40, 
     return out
 
 # ---------------- buildings ----------------
-def house(loc, yaw=0, w=4.5, d=7, h=2.6, wall=(0.78, 0.7, 0.56), roof=(0.55, 0.43, 0.24)):
+def house(loc, yaw=0, w=4.5, d=7, h=2.6, wall=(0.42, 0.36, 0.27), roof=(0.3, 0.22, 0.11)):
     s0 = F.before()
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, h / 2)); b = bpy.context.active_object; b.scale = (w, d, h)
     bpy.ops.object.transform_apply(scale=True); b.data.materials.append(paint("daub", wall, None, 0.8))
@@ -249,7 +249,7 @@ def house(loc, yaw=0, w=4.5, d=7, h=2.6, wall=(0.78, 0.7, 0.56), roof=(0.55, 0.4
     root = F.empty("house", (0, 0, 0)); F.parent(parts, root)
     root.location = loc; root.rotation_euler.z = yaw; return root
 
-def pavilion(loc, r=2.6, h=2.4, c1=(0.82, 0.78, 0.66), c2=(0.6, 0.08, 0.06), pennant=(0.75, 0.55, 0.15)):
+def pavilion(loc, r=2.6, h=2.4, c1=(0.6, 0.55, 0.44), c2=(0.6, 0.08, 0.06), pennant=(0.75, 0.55, 0.15)):
     """Striped round campaign tent with a scalloped valance and pennant: reads 'royal army' instantly."""
     s0 = F.before()
     bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=r, depth=h, location=(0, 0, h / 2)); wall = bpy.context.active_object
@@ -262,7 +262,7 @@ def pavilion(loc, r=2.6, h=2.4, c1=(0.82, 0.78, 0.66), c2=(0.6, 0.08, 0.06), pen
     for i in range(16):
         a = (i + 0.5) / 16 * 6.283
         bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=4, radius=0.32, location=(math.cos(a) * r * 1.1, math.sin(a) * r * 1.1, h - 0.05))
-        sc = bpy.context.active_object; sc.scale = (1, 1, 0.6); sc.data.materials.append(m1 if i % 2 else m2)
+        sc = bpy.context.active_object; sc.scale = (0.22, 1.05, 0.75); sc.rotation_euler.z = a; sc.data.materials.append(m1 if i % 2 else m2)  # flat dagged valance
     F.cyl((0, 0, h * 1.9 + 0.6), 0.04, 1.4, "wood_dark")
     bpy.ops.mesh.primitive_plane_add(size=1, location=(0.45, 0, h * 1.9 + 1.1), rotation=(math.radians(90), 0, 0)); pn = bpy.context.active_object
     pn.scale = (0.9, 0.3, 1); pn.data.materials.append(paint("pennant", pennant)); pn.modifiers.new("w", "WAVE").height = 0.06
@@ -305,7 +305,7 @@ def timber_stack(loc, yaw=0, n=12):
 def castle_stone():
     """Real stone texture, warmed and darkened (paint() colours are linear: 0.6 reads near-white)."""
     if "cstone" not in F.M or not F.M["cstone"].name.startswith("cstone_tex"):
-        F.M["cstone"] = F.pbr("cstone_tex", "castle_wall_slates", 0.3, (0.72, 0.6, 0.48))
+        F.M["cstone"] = F.pbr("cstone_tex", "castle_wall_slates", 0.3, (0.72, 0.6, 0.48), spec=0.15)
     return F.M["cstone"]
 
 def stirling(cx=-150, cy=60, a=math.radians(30)):
@@ -377,3 +377,55 @@ def smoke(loc, h=16):
         t = i / 4
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1, location=(loc[0] + t * 4, loc[1] + t * 2, loc[2] + 1.5 + t * h))
         o = bpy.context.active_object; o.scale = (1 + t * 2.5, 1 + t * 2.5, 2.2 + t * 2); o.data.materials.append(m)
+
+def fire(x, y, power=600):
+    """Camp fire on the terrain (frames.fire assumes flat ground at z=0)."""
+    s0 = F.before(); F.fire((x, y), power); z = height(x, y)
+    for o in F.since(s0): o.location.z += z
+
+def _flame_mat(name, c, strength):
+    if name in _mcache: return _mcache[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True; N = m.node_tree.nodes; L = m.node_tree.links
+    for n in list(N): N.remove(n)
+    em = N.new("ShaderNodeEmission"); em.inputs["Color"].default_value = (*c, 1); em.inputs["Strength"].default_value = strength
+    out = N.new("ShaderNodeOutputMaterial"); L.new(em.outputs[0], out.inputs[0]); _mcache[name] = m; return m
+
+def campfire(x, y, power=900, seed=0):
+    """Stylised camp fire: a teepee of logs in a ring of grey stones, three nested flame tongues that flicker, and a
+    flickering warm light. Saturated, moderate emission so AgX keeps it orange instead of clipping to white."""
+    import random as _r
+    rr = _r.Random(seed); z = height(x, y)
+    logm = paint("firelog", (0.16, 0.08, 0.035), (0.08, 0.04, 0.02), 9, 0.9); stone = paint("firestone", (0.2, 0.19, 0.17), (0.12, 0.115, 0.1), 6, 0.9)
+    for i in range(9):
+        a = i / 9 * math.tau; F.rock((x + math.cos(a) * 0.62, y + math.sin(a) * 0.62, z + 0.06), 0.13)
+        o = bpy.context.active_object; o.data.materials.clear(); o.data.materials.append(stone)
+    for i in range(5):
+        a = i / 5 * math.tau + rr.uniform(-0.2, 0.2)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.055, depth=0.95, location=(x + math.cos(a) * 0.22, y + math.sin(a) * 0.22, z + 0.3))
+        o = bpy.context.active_object; o.rotation_euler = (0, math.radians(32), a + math.pi); o.data.materials.append(logm)
+    cols = (((1.0, 0.16, 0.015), 1.6, 0.36, 1.05), ((1.0, 0.38, 0.04), 2.4, 0.25, 0.85), ((1.0, 0.68, 0.2), 3.4, 0.13, 0.55))
+    for j, (c, st, r, h) in enumerate(cols):
+        for k in range(3 if j == 0 else 2):
+            a = k / 3 * math.tau + j; off = 0.08 if j == 0 else 0.04
+            bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=r, depth=h, location=(x + math.cos(a) * off, y + math.sin(a) * off, z + 0.12 + h / 2))
+            o = bpy.context.active_object; o.data.materials.append(_flame_mat(f"flame{j}", c, st))
+            o.rotation_euler = (rr.uniform(-0.15, 0.15), rr.uniform(-0.15, 0.15), rr.uniform(0, 3))
+            sw = o.modifiers.new("tw", "SIMPLE_DEFORM"); sw.deform_method = "TWIST"; sw.angle = rr.uniform(0.6, 1.4)
+            for idx in range(3):  # flicker: noisy scale
+                o.keyframe_insert("scale", index=idx, frame=1)
+            if o.animation_data and o.animation_data.action:
+                for fc in _fcurves(o):
+                    m = fc.modifiers.new("NOISE"); m.scale = 4 + j; m.strength = 0.35 if fc.array_index == 2 else 0.18; m.phase = rr.random() * 90
+    bpy.ops.object.light_add(type="POINT", location=(x, y, z + 0.9)); L = bpy.context.active_object
+    L.data.energy = power; L.data.color = (1.0, 0.5, 0.18); L.data.shadow_soft_size = 0.4
+    L.data.keyframe_insert("energy", frame=1)
+    for fc in _fcurves(L.data):
+        m = fc.modifiers.new("NOISE"); m.scale = 3; m.strength = power * 0.25
+
+def _fcurves(idb):
+    ad = idb.animation_data
+    if not ad or not ad.action: return []
+    act = ad.action
+    if hasattr(act, "fcurves"): return list(act.fcurves)
+    from bpy_extras import anim_utils
+    cb = anim_utils.action_get_channelbag_for_slot(act, ad.action_slot); return list(cb.fcurves) if cb else []

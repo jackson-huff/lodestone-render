@@ -124,31 +124,43 @@ def arc_trail(base, t, pts, color=INK, width=5, dash=True):
     for s in (-0.5, 0.5):
         d.line((hx, hy, hx - 34 * math.cos(ang + s), hy - 34 * math.sin(ang + s)), fill=color + (230,), width=width)
 
-def ink_map(t, dur, data_path=os.path.join(HERE, "data", "isles.json")):
-    """Full-frame parchment map: coastline inks itself in, Stirling marked, England's reach shaded."""
+STIRLING = ("Stirling", -3.94, 56.12, "the last stronghold", 1.2, "right")
+def ink_map(t, dur, data_path=os.path.join(HERE, "data", "isles.json"), marks=(STIRLING,),
+            arrow=((-1.6, 53.9), (-3.55, 55.85)), center=(-3.3, 55.9), zoom=1.0, arrow_t=1.6):
+    """Full-frame parchment map: coastline inks itself in, places pop in as wax seals, an inked arrow."""
     base = parchment(W, H, 21, torn=False).convert("RGBA"); d = ImageDraw.Draw(base)
     geo = json.load(open(data_path))
-    z = 1 + 0.06 * ease(t / dur)  # slow push toward Stirling
-    lon0, lat0, sx = -4.2, 55.6, 170 * z  # centre near the Forth
+    z = zoom * (1 + 0.06 * ease(t / dur))  # slow push in
+    lon0, lat0, sx = center[0], center[1], 0.099 * H * z
     def P(lon, lat): return (W / 2 + (lon - lon0) * sx * math.cos(math.radians(56)), H / 2 - (lat - lat0) * sx)
     frac = ease(t / 1.6)
     for k, polys in geo.items():
         for i, poly in enumerate(polys):
             pts = [P(*p) for p in poly]; pts.append(pts[0])
             wobble_line(d, pts, 4, INK + (235,), i, frac)
-    for i in range(12):  # sea hatching
-        y = 140 + i * 140; d.line((60, y, 220, y + 6), fill=INK + (40,), width=2)
-    sx_, sy_ = P(-3.94, 56.12)
-    if t > 1.2:
-        r = 22 * back((t - 1.2) / 0.3); d.ellipse((sx_ - r, sy_ - r, sx_ + r, sy_ + r), fill=SEAL + (255,), outline=INK, width=4)
-        d.text((sx_ + 40, sy_ - 70), "Stirling", font=PERIOD(78), fill=INK)
-        d.text((sx_ + 44, sy_ + 6), "the last one", font=HAND(46), fill=(120, 40, 26))
-    lx, ly = P(-1.5, 53.2)
-    d.text((lx, ly), "ENGLAND", font=PERIOD(64), fill=INK + (170,), anchor="mm")
-    d.text(P(-4.6, 57.6), "SCOTLAND", font=PERIOD(64), fill=INK + (170,), anchor="mm")
-    if t > 1.6:  # Edward's march north: inked arrow
-        a0, a1 = P(-1.6, 53.9), P(-3.7, 55.95)
-        e = wobble_line(d, [a0, ((a0[0] + a1[0]) / 2 + 60, (a0[1] + a1[1]) / 2), a1], 7, SEAL + (230,), 5, ease((t - 1.6) / 0.8))
+    cx, cy = W - 170, 240  # compass rose
+    for k in range(8):
+        a = k * math.pi / 4; L = 90 if k % 2 == 0 else 50
+        tip = (cx + L * math.sin(a), cy - L * math.cos(a)); l = (cx + 12 * math.sin(a - 1.2), cy - 12 * math.cos(a - 1.2)); r = (cx + 12 * math.sin(a + 1.2), cy - 12 * math.cos(a + 1.2))
+        d.polygon([tip, l, (cx, cy)], fill=INK + (220,)); d.polygon([tip, r, (cx, cy)], outline=INK + (220,))
+    d.ellipse((cx - 60, cy - 60, cx + 60, cy + 60), outline=INK + (160,), width=2); d.text((cx, cy - 122), "N", font=PERIOD(44), fill=INK, anchor="mm")
+    d.text(P(-1.9, 54.25), "ENGLAND", font=PERIOD(64), fill=INK + (170,), anchor="mm")
+    d.text(P(-3.9, 57.05), "SCOTLAND", font=PERIOD(64), fill=INK + (170,), anchor="mm")
+    for name, lon, lat, sub, t0, side in marks:
+        if t <= t0: continue
+        mx, my = P(lon, lat); r = 22 * back((t - t0) / 0.3)
+        d.ellipse((mx - r, my - r, mx + r, my + r), fill=SEAL + (255,), outline=INK, width=4)
+        if side == "right": tx, ty, anc = mx + 40, my - 70, "la"
+        elif side == "left": tx, ty, anc = mx - 40, my - 70, "ra"
+        else: tx, ty, anc = mx, my + 36, "ma"
+        d.text((tx, ty), name, font=PERIOD(70), fill=INK, anchor=anc)
+        if sub: d.text((tx + (4 if anc == "la" else 0), ty + 76), sub, font=HAND(42), fill=(120, 40, 26), anchor=anc)
+    if arrow and t > arrow_t:  # an inked campaign arrow
+        a0, a1 = P(*arrow[0]), P(*arrow[1]); mid = ((a0[0] + a1[0]) / 2 + 60, (a0[1] + a1[1]) / 2)
+        wobble_line(d, [a0, mid, a1], 7, SEAL + (230,), 5, ease((t - arrow_t) / 0.8))
+        if t > arrow_t + 0.8:
+            ang = math.atan2(a1[1] - mid[1], a1[0] - mid[0])
+            for sgn in (-0.5, 0.5): d.line((a1[0], a1[1], a1[0] - 40 * math.cos(ang + sgn), a1[1] - 40 * math.sin(ang + sgn)), fill=SEAL + (230,), width=7)
     return base
 
 def chronicle(t, dur):
@@ -187,3 +199,68 @@ def caption(base, words, hi):
     for w, wd in zip(txt, widths):
         d.text((x, y), w, font=f, fill=(BRASS if w.strip(".,?!").lower() in hi else WHITE), stroke_width=9, stroke_fill=INK)
         x += wd
+
+# ---------------- long-form extras (work at any W, H: set ink.W / ink.H first) ----------------
+def scribble_lines(d, x0, x1, y0, n, gap, seed, alpha=190, width=5):
+    """Pseudo-script lines: reads as handwriting at a glance, never a fake quotation."""
+    rr = random.Random(seed); y = y0
+    for ln in range(n):
+        x = x0
+        while x < x1 - rr.uniform(0, 60):
+            wl = rr.uniform(26, 100); pts = [(x + i * 6, y + 6 * math.sin(i * 1.3 + ln)) for i in range(int(wl / 6))]
+            if len(pts) > 1: d.line(pts, fill=INK + (alpha,), width=width)
+            x += wl + 20
+        y += gap
+    return y
+
+def account_roll(t, dur, gloss=("Reginald, janitor:", "wages for guarding the Warwolf's beams,", "forty nights, June and July 1304")):
+    """Edward I's Wardrobe account roll (an illustration), one entry lit in brass with an English gloss tag."""
+    base = Image.new("RGBA", (W, H), (28, 22, 18, 255)); rw = int(min(W, H) * 0.62); rx = (W - rw) // 2
+    roll = parchment(rw, H + 200, 41, torn=True); d = ImageDraw.Draw(roll)
+    d.text((rw / 2, 90), "The King's Wardrobe", font=PERIOD(int(rw / 12)), fill=(110, 30, 22), anchor="mm")
+    y = scribble_lines(d, 60, rw - 60, 170, 7, int(rw / 15), 5, 170, 4)
+    ey = y + 10
+    if t > 0.5:  # brass highlight on its own layer so it blends
+        hl = Image.new("RGBA", roll.size, (0, 0, 0, 0)); ImageDraw.Draw(hl).rectangle((44, ey - 22, 44 + (rw - 88) * ease((t - 0.5) / 0.5), ey + 34), fill=BRASS + (110,))
+        m = roll.split()[3]; roll.alpha_composite(hl); roll.putalpha(m); d = ImageDraw.Draw(roll)
+    scribble_lines(d, 60, rw - 60, ey, 1, 0, 6, 230, 5)
+    scribble_lines(d, 60, rw - 60, ey + int(rw / 15) + 10, 9, int(rw / 15), 7, 170, 4)
+    dy = -80 * ease(t / dur)  # the roll drifts up slowly
+    base.alpha_composite(roll, (rx, int(30 + dy)))
+    if t > 0.9:  # English gloss tag on the right
+        f = HAND(int(H / 26)); lines = list(gloss); tw = max(ImageDraw.Draw(base).textlength(l, font=f) for l in lines) + 60
+        tag = parchment(int(tw), int(len(lines) * H / 22 + 50), 43); td = ImageDraw.Draw(tag)
+        for i, l in enumerate(lines): td.text((30, 24 + i * H / 22), l, font=f, fill=INK)
+        s = back((t - 0.9) / 0.3); tag = tag.resize((max(1, int(tag.width * s)), max(1, int(tag.height * s))))
+        tx = min(W - tag.width - 30, rx + rw - 40); ty = int(ey + 30 + dy)
+        dd = ImageDraw.Draw(base); dd.line((rx + rw - 60, ey + 30 + dy, tx, ty + 30), fill=INK, width=4)
+        shadowed(base, tag, (tx, ty))
+    ImageDraw.Draw(base).text((30, H - 50), "Wardrobe accounts of Edward I (illustration)", font=HAND(int(H / 40)), fill=PARCH + (170,))
+    return base
+
+def tally(base, t, n, xy, unit, dur=3.0, size=1.0):
+    """Ink tally marks (groups of five), one every ~0.05 s, with a label."""
+    if t < 0 or t > dur: return
+    a = ease(t / 0.2) * ease((dur - t) / 0.3); d = ImageDraw.Draw(base); k = min(n, int(t / 0.05))
+    x0, y0 = xy; gw = int(70 * size); h = int(60 * size); per_row = 8
+    for i in range(k):
+        g, j = divmod(i, 5); row, col = divmod(g, per_row); x = x0 + col * gw; y = y0 + row * (h + 30 * size)
+        if j < 4: d.line((x + j * 13 * size, y, x + j * 13 * size + 3, y + h), fill=INK + (int(255 * a),), width=int(6 * size))
+        else: d.line((x - 8 * size, y + h * 0.75, x + 52 * size, y + h * 0.2), fill=SEAL + (int(255 * a),), width=int(6 * size))
+    d.text((x0, y0 - 70 * size), f"{k} {unit}", font=CAP(int(64 * size)), fill=WHITE + (int(255 * a),), stroke_width=6, stroke_fill=INK + (int(255 * a),))
+
+def ingredients(t, dur):
+    """Two inked sacks: sulphur and saltpetre, hauled from England."""
+    base = parchment(W, H, 51, torn=False); d = ImageDraw.Draw(base)
+    for k, (lab, col) in enumerate((("SULPHUR", (200, 170, 40)), ("SALTPETRE", (235, 232, 220)))):
+        a = ease((t - 0.3 - k * 0.5) / 0.5)
+        if a <= 0: continue
+        cx = W * (0.33 + 0.34 * k); cy = H * 0.52; r = min(W, H) * 0.17
+        d.ellipse((cx - r, cy - r * 0.9, cx + r, cy + r * 1.1), fill=col + (int(255 * a),), outline=INK + (int(255 * a),), width=6)
+        d.polygon([(cx - r * 0.35, cy - r * 0.85), (cx, cy - r * 1.35), (cx + r * 0.35, cy - r * 0.85)], fill=col + (int(255 * a),), outline=INK + (int(255 * a),))
+        d.line((cx - r * 0.4, cy - r * 0.86, cx + r * 0.4, cy - r * 0.86), fill=INK + (int(255 * a),), width=8)
+        d.text((cx, cy + r * 1.45), lab, font=PERIOD(int(H / 13)), fill=INK + (int(255 * a),), anchor="mm")
+    if t > 1.4:
+        d.text((W / 2, H * 0.12), "hauled up from England", font=HAND(int(H / 16)), fill=(120, 40, 26), anchor="mm")
+        d.text((W / 2, H * 0.92), "two of the ingredients of gunpowder", font=HAND(int(H / 22)), fill=INK, anchor="mm")
+    return base

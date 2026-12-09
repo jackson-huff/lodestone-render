@@ -20,6 +20,8 @@ FPS = 24
 import edl2
 SHOTS = {e["id"]: e["frames"] for e in edl2.edl()}
 ANCH = {}  # name -> object or Vector
+PORTRAIT = os.environ.get("LODESTONE_ASPECT", "9x16") == "9x16"   # the long video sets 16x9
+AW, AH = (1080, 1920) if PORTRAIT else (1920, 1080)
 TS = 1.5   # the Warwolf is bigger than an ordinary trebuchet
 
 def warwolf(at=(0, 0, None), yaw=-150, arm=52, sling=None, cut=False, explode=0.0):
@@ -45,7 +47,7 @@ def clear(xy, r):
             bpy.data.objects.remove(o)
 
 def cam(loc, aim, lens=30, fstop=None, focus=None):
-    c = F.camera(loc, aim, lens, fstop, focus, portrait=True)
+    c = F.camera(loc, aim, lens, fstop, focus, portrait=PORTRAIT)
     return c, c.constraints[0].target
 
 def ground_cam(x, y, up):  # camera height above the local ground
@@ -61,7 +63,7 @@ def wall_walk(x0=0.0, n=9, zbase=None, face_yaw=-90, people=5, flag=False, damag
         if not (damage and i in (3, 6)):
             K.outline(F.box((x0 - 1.4, y - 1, zt + 0.8), (0.5, 1.5, 1.6), "cstone", 0.03), 0.02)
         else:
-            for r in range(5): F.rock((x0 - 1.2 + random.uniform(-0.4, 0.6), y - 1 + random.uniform(-0.8, 0.8), zt + 0.2), 0.25, "stone_lt")
+            for r in range(5): F.rock((x0 - 1.2 + random.uniform(-0.4, 0.6), y - 1 + random.uniform(-0.8, 0.8), zt + 0.2), 0.25, "cstone")
     rr = random.Random(5)
     for i in range(people):
         y = 2 + i * 3.6 + rr.uniform(-0.6, 0.6)
@@ -75,7 +77,7 @@ def s01():  # HOOK: the Warwolf already firing, low hero angle, camp around it
     root, pivot = warwolf(); tip = F.TREB["tip"]
     W.throw(pivot, tip, [(-30, 52), (1, 46), (14, 15), (24, -38), (32, -72), (44, -64)],
             [(-30, -52), (1, -51), (14, -55), (22, -115), (29, -195), (40, -240)])
-    W.release(F.TREB["stone"][0], 27, vel=(-30, 18, 20), trail=True)
+    W.release(F.TREB["stone"][0], 27, vel=(-30, 18, 20), trail=False)
     crowd(7, (7, -2), 4, face=150, seed=2); clear((8, -10), 9)
     g = K.height(0, 0)
     c, a = cam(ground_cam(8.5, -10.5, 1.0), (0, 0, g + 9), 20, 8, (0, 0, g + 6))
@@ -88,8 +90,9 @@ def s02():  # 'stopped a surrender': defender waves a white flag on the battered
     zt = wall_walk(0, 9, 12, -90, 5, flag=True)
     K.smoke((-30, 20, 0), 30); K.smoke((-50, -10, 0), 26)
     g = K.height(-13, 3)
-    c, a = cam((-13, 3, max(g + 1.7, 4)), (0, 5.6, zt + 2.2), 35, 5.6, (0, 5.6, zt + 2))
-    W.cam_path(c, a, [(1, (-13, 2.4, max(g + 1.7, 4)), (0, 5.6, zt + 2.0)), (44, (-12.4, 3.6, max(g + 1.6, 4)), (0, 5.6, zt + 2.4))])
+    K.smoke((10, 12, 0), 26); K.smoke((16, -2, 0), 30)  # behind the wall, from the camera's side
+    c, a = cam((-13, 3, max(g + 1.7, 4)), (0.2, 5.6, zt + 1.7), 110, 8, (0.2, 5.6, zt + 1.9))  # tight on the man with the flag
+    W.cam_path(c, a, [(1, (-13, 2.6, max(g + 1.7, 4)), (0.2, 5.6, zt + 1.5)), (44, (-12.6, 3.4, max(g + 1.6, 4)), (0.2, 5.6, zt + 1.9))])
     W.handheld(c, 0.015)
 
 def s03():  # ESTABLISHING: Stirling on its crag, the siege camp below; date card overlay
@@ -104,7 +107,7 @@ def s05():  # 'four months under siege, thirty defenders give up': the battered 
     zt = wall_walk(0, 10, 12, -90, 7, flag=False)
     K.smoke((-25, 10, 0), 28); K.smoke((-40, 30, 0), 24); K.smoke((-60, -5, 0), 30)
     for i in range(14):  # rubble and spent stones on the wall-walk
-        F.rock((random.uniform(-0.8, 1.2), random.uniform(-1, 34), zt + 0.1), random.uniform(0.12, 0.35), "stone_lt")
+        F.rock((random.uniform(-0.8, 1.2), random.uniform(-1, 34), zt + 0.1), random.uniform(0.12, 0.35), "cstone")
     c, a = cam((0.7, -2.6, zt + 1.6), (-1.6, 12, zt + 1.2), 28, 4, (0.2, 2, zt + 1.6))
     W.cam_path(c, a, [(1, (0.8, -3.0, zt + 1.6), (-1.6, 12, zt + 1.2)), (113, (0.5, -1.4, zt + 1.7), (-2.0, 12, zt + 1.4))])
 
@@ -112,25 +115,27 @@ def s06():  # EDWARD says no: close, low, the camp soft behind him
     SC.valley(trees=False); SC.camp(); g = K.height(6, -6)
     PP.person2((6, -6, g), -25, "king", "refuse", 1.86, seed=77)
     PP.person2((7.3, -4.6, K.height(7.3, -4.6)), -15, "soldier", "stand", 1.8, seed=78)
-    c, a = cam((5.2, -7.9, g + 1.55), (6.1, -6.0, g + 1.62), 50, 2.0, (6, -6.1, g + 1.7))
-    W.cam_path(c, a, [(1, (5.0, -8.1, g + 1.5), (6.1, -6.0, g + 1.62)), (74, (5.4, -7.7, g + 1.58), (6.0, -6.0, g + 1.66))])
+    c, a = cam((4.6, -9.6, g + 1.2), (6.0, -6.0, g + 1.35), 45, 2.8, (6, -6.1, g + 1.6))
+    W.cam_path(c, a, [(1, (4.5, -9.9, g + 1.15), (6.0, -6.0, g + 1.2)), (75, (4.8, -9.0, g + 1.25), (6.0, -6.0, g + 1.35))])
+    ANCH["king"] = Vector((6, -6, g + 2.2))
 
 def s07():  # REVEAL: tilt up the finished Warwolf, carpenters still on the frame
     SC.valley(); SC.camp(); warwolf(arm=52); K.grass_patch((6, -8), 10, 1800)
     crowd(10, (4, -3), 5, ("carpenter", "labourer"), ("pull", "carry", "point", "stand"), seed=4)
     g = K.height(5, -9)
-    c, a = cam((5, -9.5, g + 1.2), (0, 0, g + 2), 18)
-    W.cam_path(c, a, [(1, (5, -9.5, g + 1.2), (0, 0, g + 2)), (91, (4.5, -10.5, g + 1.0), (0, 0, g + 13))])
+    c, a = cam((4.2, -8.0, g + 1.3), (0, 0, g + 1.2), 22)   # start on the carpenters, tilt up the frame to the arm
+    W.cam_path(c, a, [(1, (4.4, -8.2, g + 1.3), (0.5, 0, g + 1.0)), (107, (4.8, -9.2, g + 1.0), (0, 0, g + 11))])
     ANCH["warwolf"] = Vector((0, 0, g + 14))
 
 def s08():  # Edward and Master James look up at it
     SC.valley(trees=False); SC.camp(); warwolf()
     g = K.height(8, -7)
-    PP.person2((8, -7, g), 140, "king", "point", 1.86, seed=77)
-    PP.person2((9.2, -7.6, K.height(9.2, -7.6)), 150, "engineer", "hands_hips", 1.76, seed=79)
-    c, a = cam((10.4, -10.2, g + 1.5), (2, 1, g + 6), 28, 4, (8.4, -7.2, g + 1.7))
-    W.cam_path(c, a, [(1, (10.6, -10.6, g + 1.4), (2, 1, g + 5)), (77, (10.0, -9.6, g + 1.7), (1, 1, g + 8))])
-    ANCH["james"] = Vector((9.2, -7.6, g + 2.0))
+    PP.person2((8, -7, g), -131, "king", "point", 1.86, seed=77)  # both face the machine; we see them three-quarter
+    PP.person2((9.3, -5.6, K.height(9.3, -5.6)), -122, "engineer", "hands_hips", 1.76, 15, seed=79)
+    clear((14, -2), 6)
+    c, a = cam((11.6, -5.2, g + 1.0), (5, -3, g + 3.0), 16, 8, (8.6, -6.3, g + 1.7))
+    W.cam_path(c, a, [(1, (11.8, -5.0, g + 0.9), (5, -3, g + 2.6)), (61, (11.3, -5.4, g + 1.2), (4.5, -2.8, g + 4.0))])
+    ANCH["james"] = Vector((9.3, -5.6, K.height(9.3, -5.6) + 2.0))
 
 def _studio_warwolf(arm=40, ink=False, cut=False, explode=0.0):
     F.studio(); s0 = F.before(); root, pivot = warwolf((0, 0, 0), 0, arm, cut=cut, explode=explode)
@@ -152,8 +157,8 @@ def s11():  # 'thirty wagons': tracking along the wagon train carrying the parts
     SC.valley(); s0 = F.before()
     for i in range(30):
         x, y = 30 + (i % 15) * 5.2, -30 + (i // 15) * 7
-        K.wagon((x, y, K.height(x, y)), 0.05, ["timber", "stone", "timber"][i % 3])
-    crowd(16, (68, -27), 30, ("labourer", "soldier"), ("stand", "pull", "carry"), face=90, seed=6)
+        K.wagon((x, y, K.height(x, y)), 0.05, "timber")  # the machine, taken apart
+    crowd(16, (70, -22), 14, ("labourer", "soldier"), ("stand", "pull", "carry"), face=90, seed=6)
     clear((50, -30), 22); g = K.height(40, -36)
     c, a = cam((30, -38, g + 3.2), (44, -26, g + 1), 24, 5.6, (40, -28, g + 1))
     W.cam_path(c, a, [(1, (30, -38, g + 3.2), (44, -26, g + 1)), (79, (46, -39, g + 3.6), (62, -26, g + 1))])
@@ -161,14 +166,16 @@ def s11():  # 'thirty wagons': tracking along the wagon train carrying the parts
 
 def _mech(f_drop, f_whip, f_rel, cut=True):
     root, pivot = _studio_warwolf(arm=52, cut=cut); tip = F.TREB["tip"]
-    W.throw(pivot, tip, [(1, 52), (f_drop, 40), (f_whip, -10), (f_rel, -66), (f_rel + 30, -70)],
-            [(1, -52), (f_drop, -45), (f_whip, -60), (f_rel - 8, -160), (f_rel, -215), (f_rel + 30, -235)])
+    # Cocked: arm at 39 deg puts the long end on the floor (52 buried it), and the sling lies in the trough toward the
+    # target (sling angle + arm = 92). The sling then turns one way only: dragged, hanging, trailing, whipped over.
+    W.throw(pivot, tip, [(1, 39), (f_drop, 30), (f_whip, -10), (f_rel, -66), (f_rel + 30, -70)],
+            [(1, 53), (f_drop, 52), (f_whip, -60), (f_rel - 8, -160), (f_rel, -215), (f_rel + 30, -235)])
     return root, pivot, tip
 
 def s12():  # counterweight drops (slow), teal cut shows the rocks inside
     _mech(46, 140, 220); c, a = cam((-7, -8, 4.5), (-2.6, 0, 5), 32, 5.6, (-2.6, 0, 5))
     W.cam_path(c, a, [(1, (-7, -8, 5), (-2.6, 0, 6)), (46, (-6.5, -8.5, 3.4), (-2.6, 0, 3.8))])
-    ANCH["counterweight"] = F.TREB["hang"]
+    ANCH["counterweight"] = next(o for o in F.TREB["cw"] if o.type == "MESH")
 
 def s13():  # the arm whips up: wide side view, ink motion arcs drawn by the overlay
     root, pivot, tip = _mech(1, 30, 90, cut=True); c, a = cam((0, -19, 7), (-0.5, 0, 8), 24)
@@ -177,55 +184,64 @@ def s13():  # the arm whips up: wide side view, ink motion arcs drawn by the ove
 
 def s14():  # the sling whips and lets go (slow motion), callout 'SLING'
     root, pivot, tip = _mech(1, 1, 40, cut=False)
-    W.release(F.TREB["stone"][0], 40, vel=(-34, 0, 17), frames=26, slow=6, trail=True)
+    W.release(F.TREB["stone"][0], 40, vel=(-34, 0, 17), frames=26, slow=6, trail=False)  # the ink trail is drawn in the overlay
     c, a = cam((10, -16, 11), (6, 0, 10), 32)
     W.cam_path(c, a, [(1, (10, -16, 11), (6, 0, 10)), (65, (4, -20, 14), (-2, 0, 13))])
-    ANCH["sling"] = tip
+    ANCH["sling"] = tip; ANCH["stone"] = F.TREB["stone"][0]
 
 def s15():  # stone flight over the valley toward the castle, teal path (no voice: music carries it)
     SC.valley(); SC.camp(); warwolf(arm=-64, sling=-235)
     g = K.height(0, 0); p0 = Vector((-6, 4, g + 22))
-    to = Vector((-150, 60, K.height(-150, 60) + 8)); stone = F.sphere(p0, 0.6, "rock"); K.outline(stone, 0.04)
-    for f in range(1, 61):
-        t = f / 60; p = p0.lerp(to, t) + Vector((0, 0, 40 * t * (1 - t)))
+    to = Vector((-150, 60, K.height(-150, 60) + 8)); stone = F.sphere(p0, 1.0, "rock"); K.outline(stone, 0.06)
+    n = SHOTS["s15"]; c, a = cam((10, -12, g + 20), (-20, 10, g + 26), 28)
+    for f in range(1, n + 1):
+        t = 0.55 * f / n; p = p0.lerp(to, t) + Vector((0, 0, 60 * t * (1 - t)))  # the first half of the flight
         W.key(stone, "location", f, p)
-    c, a = cam((10, -12, g + 20), (-20, 10, g + 26), 24)
-    W.cam_path(c, a, [(1, (8, -10, g + 18), (-10, 6, g + 24)), (60, (-30, -2, g + 34), (-150, 60, g + 14))])
+        back = (p - to).normalized() * (16 - 6 * f / n) + Vector((5, -6, 4 + 2 * f / n))  # chase from behind and above
+        W.key(c, "location", f, p + back); W.key(a, "location", f, p.lerp(to, 0.25 + 0.5 * f / n))
+    for o in (stone, c, a):
+        for fc in W.fcurves(o):
+            for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
     ANCH["stone"] = stone
 
 def s17():  # IMPACT: through two walls, seen from inside the castle (slow motion)
     K.cinematic_light(200, 10, 0.001); K.TER["crag"] = SC.CRAG; K.terrain2()
     # rebuild v1's two-wall impact with the new materials and outlines
-    walls = [F.box((-60, 0, 5), (2.6, 12, 12), "wall"), F.box((-70, 0, 5), (2.6, 12, 12), "wall")]
+    K.castle_stone(); gz = K.height(-65, 10)
+    walls = [F.box((-60, 14, gz + 4), (2.6, 44, 14), "cstone"), F.box((-70, 14, gz + 4), (2.6, 44, 14), "cstone")]
     for w in walls:
         K.outline(w, 0.04)
-        for i in range(-2, 3, 2): K.outline(F.box((w.location.x, i * 2.2, 11.8), (2.8, 1.2, 1.6), "wall"), 0.03)
-    fly = F.sphere((-40, 0, 7), 0.9, "rock"); K.outline(fly, 0.05)
+        for i in range(-3, 18): K.outline(F.box((w.location.x, i * 2.4, gz + 11.8), (2.8, 1.2, 1.6), "cstone"), 0.03)
+    F.box((-65, 14, gz - 0.3), (8, 44, 1), "cstone")  # the gap between the walls, paved
+    for i in range(4): PP.person2((-74 - i * 1.6, 10 + i * 2.5, K.height(-74, 10)), 90 + i * 10, "defender", "watch", 1.75, seed=60 + i)
+    fly = F.sphere((-40, 0, gz + 7), 0.9, "rock"); K.outline(fly, 0.05)
     for k, (w, fh) in enumerate(zip(walls, (30, 64))):
-        h = F.sphere((w.location.x, 0, 7), 2.4, "stone_lt"); h.hide_render = True
+        h = F.sphere((w.location.x, 0, gz + 7), 2.4, "stone_lt"); h.hide_render = True
         W.key(h, "scale", fh - 1, (0.01,) * 3); W.key(h, "scale", fh + 2, (1, 1, 1))
         b = w.modifiers.new("hole", "BOOLEAN"); b.object = h; b.operation = "DIFFERENCE"; b.solver = "EXACT"
         w.modifiers.move(len(w.modifiers) - 1, 0)
         for i in range(50):
-            r = F.rock((w.location.x, 0, 7), random.uniform(0.12, 0.5), "stone_lt")
+            r = F.rock((w.location.x, 0, gz + 7), random.uniform(0.12, 0.5), "cstone")
             s0 = r.scale.copy(); W.key(r, "scale", fh - 1, s0 * 0.001); W.key(r, "scale", fh, s0)
             v = Vector((-random.uniform(4, 10), random.uniform(-6, 6), random.uniform(-1, 6)))
             for j in range(0, 104 - fh, 3):
-                t = j / 24 / 4; W.key(r, "location", fh + j, Vector((w.location.x - 1.4, 0, 7)) + v * t + Vector((0, 0, -4.9 * t * t)))
-    for f, x in ((1, -40), (30, -60), (64, -70), (103, -84)): W.key(fly, "location", f, (x, 0, 7))
+                t = j / 24 / 4; W.key(r, "location", fh + j, Vector((w.location.x - 1.4, 0, gz + 7)) + v * t + Vector((0, 0, -4.9 * t * t)))
+    for f, x in ((1, -40), (30, -60), (64, -70), (103, -84)): W.key(fly, "location", f, (x, 0, gz + 7))
     for fc in W.fcurves(fly):
         for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
-    c, a = cam((-86, -20, 5), (-64, 0, 7), 30, 8, (-70, 0, 7))
-    W.cam_path(c, a, [(1, (-86, -20, 5), (-63, 0, 7)), (64, (-84, -23, 5), (-67, 0, 7)), (103, (-82, -26, 5.5), (-72, 0, 6.5))])
+    c, a = cam((-88, -16, gz + 4), (-64, 4, gz + 8), 28, 8, (-70, 0, gz + 7))
+    W.cam_path(c, a, [(1, (-88, -16, gz + 4), (-63, 4, gz + 8)), (64, (-86, -19, gz + 4), (-67, 3, gz + 8)), (103, (-84, -22, gz + 4.5), (-72, 2, gz + 7.5))])
     W.handheld(c, 0.03)
-    ANCH["wall1"] = Vector((-60, -6, 12)); ANCH["wall2"] = Vector((-70, -6, 12))
+    ANCH["wall1"] = Vector((-60, -8, gz + 13.5)); ANCH["wall2"] = Vector((-70, -8, gz + 13.5))
 
 def s18():  # the garrison watches; Edward's machine far below
     K.cinematic_light(160, 12, 0.001); K.TER["crag"] = SC.CRAG; K.terrain2(); P = K.protos()
     zt = wall_walk(0, 10, 12, -90, 7, flag=False, damage=False)
-    F.trebuchet(at=(-90, 40, K.height(-90, 40)), yaw=20);
-    c, a = cam((1.6, -3, zt + 1.75), (-30, 20, zt - 3), 28, 4, (0.2, 4.5, zt + 1.7))
-    W.cam_path(c, a, [(1, (1.6, -3.2, zt + 1.75), (-30, 20, zt - 3)), (58, (1.4, -2.2, zt + 1.7), (-34, 22, zt - 3.5))])
+    warwolf((-60, 30, None), yaw=30); K.smoke((-70, 40, K.height(-70, 40)), 18)
+    for i, (x, y, pose) in enumerate(((-0.8, 5.4, "watch"), (-0.5, 7.6, "stand"), (-1.0, 3.1, "watch"))):  # the garrison, backs to us, facing the machine
+        PP.person2((x, y, zt), -117 + i * 9, "defender", pose, 1.72 + i * 0.04, -20, seed=180 + i)
+    c, a = cam((1.4, 3.6, zt + 1.8), (-30, 20, zt - 4), 32, 4, (0.2, 5.4, zt + 1.7))
+    W.cam_path(c, a, [(1, (1.5, 3.4, zt + 1.8), (-30, 20, zt - 4)), (99, (1.1, 3.9, zt + 1.75), (-40, 25, zt - 6))])
 
 def s19():  # loop tail = s01's pre-roll: s19 frame k == s01 frame k-29, so its last frame leads into s01 frame 1
     s01()
@@ -253,8 +269,10 @@ def export_anchors(path, f0, f1):
     for f in range(f0, f1 + 1):
         sc.frame_set(f); fr = {}
         for n, o in ANCH.items():
-            p = o.matrix_world.translation if hasattr(o, "matrix_world") else o
-            v = world_to_camera_view(sc, cam_, p); fr[n] = [round(v.x * 1080, 1), round((1 - v.y) * 1920, 1), v.z > 0]
+            if hasattr(o, "matrix_world"):  # meshes: centre of their world-space bounds; empties: their origin
+                p = (sum((o.matrix_world @ Vector(c) for c in o.bound_box), Vector()) / 8) if o.type == "MESH" else o.matrix_world.translation
+            else: p = o
+            v = world_to_camera_view(sc, cam_, p); fr[n] = [round(v.x * AW, 1), round((1 - v.y) * AH, 1), v.z > 0]
         out[f] = fr
     json.dump(out, open(path, "w"))
 

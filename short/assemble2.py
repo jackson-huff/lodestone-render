@@ -50,8 +50,11 @@ def caption_groups():
             groups.append(cur); cur = []
     return [(edl2.V(g[0]["start"]), edl2.V(g[-1]["end"]) + 0.12, [x["text"].strip(".,") for x in g]) for g in groups]
 CAPS = caption_groups()
+T_NO = wt("no")
 
 def draw_caption(base, t):
+    e3 = next(e for e in EDL if e["id"] == "s03")
+    if e3["start"] + 0.3 <= t < e3["start"] + 3.0: return  # the date card already says it
     for t0, t1, ws in CAPS:
         if t0 <= t < t1:
             I.caption(base, ws, HI); return
@@ -64,6 +67,10 @@ def ov(sid, base, f, t, A):
     if sid == "s05":
         I.counter(base, t - wt("four"), 4, "MONTHS OF SIEGE", (540, 560), 1.9)
         I.counter(base, t - wt("30"), 30, "DEFENDERS LEFT", (540, 560), 2.2, figures=30)
+    if sid == "s06" and t >= T_NO:  # the refusal, stamped
+        k = I.back((t - T_NO) / 0.18); im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+        d.text((W / 2, 560), "NO.", font=I.PERIOD(int(260 * max(k, 0.05))), fill=I.SEAL + (235,), anchor="mm")
+        base.alpha_composite(im.rotate(-8, center=(W / 2, 560), resample=Image.BICUBIC))
     if sid == "s08" and g("james"): I.callout(base, lt - 0.5, g("james"), "Master James", -1, -260, "Edward's chief engineer", 8)
     if sid == "s09":
         a = I.ease((lt - 0.2) / 0.5); d = ImageDraw.Draw(base)
@@ -112,6 +119,7 @@ for e in EDL:
         Af = A.get(f, {})
         if sid == "s13": trail(sid, base, f, Af, "tip", I.TEAL, 8, 30)
         if sid == "s15": trail(sid, base, f, Af, "stone", I.TEAL, 1, 80)
+        if sid == "s14": trail(sid, base, f, Af, "stone", I.TEAL, 40, 60)
         ov(sid, base, f, t, Af); draw_caption(base, t)
         base.convert("RGB").save(os.path.join(TMP, f"f{n:05d}.jpg"), quality=93); n += 1
 print("frames", n)
