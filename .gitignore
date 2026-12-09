@@ -1,5 +1,7 @@
-out/
-assets/
-*.png
 *.mp4
+*.png
+*.pyc
 __pycache__/
+assets/
+out/
+overlay/fonts/
