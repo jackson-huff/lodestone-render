@@ -368,6 +368,18 @@ def render(samples=64, anim=None):
     c = sc.cycles; sc.render.engine = "CYCLES"; c.device = sc.get("device", "CPU"); c.samples = samples
     c.use_adaptive_sampling = True; c.adaptive_threshold = 0.03; c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"
     c.max_bounces = 5; c.diffuse_bounces = 2; c.glossy_bounces = 2
+    if os.environ.get("LODESTONE_ENGINE", "CYCLES") == "EEVEE":  # real-time engine: seconds per frame
+        names = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
+        sc.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in names else "BLENDER_EEVEE"
+        e = sc.eevee; e.taa_render_samples = int(os.environ.get("LODESTONE_SAMPLES", "64"))
+        for k, v in (("use_raytracing", True), ("use_shadows", True), ("shadow_ray_count", 2), ("shadow_step_count", 8),
+                     ("use_gtao", True), ("fast_gi_method", "GLOBAL_ILLUMINATION"), ("ray_tracing_method", "SCREEN")):
+            if hasattr(e, k): setattr(e, k, v)
+        if hasattr(e, "ray_tracing_options"): e.ray_tracing_options.resolution_scale = "2"
+        sc.render.hair_type = "STRIP"
+        for o in sc.objects:  # sun shadows need a sensible cascade range for big landscapes
+            if o.type == "LIGHT" and o.data.type == "SUN" and hasattr(o.data, "shadow_cascade_max_distance"):
+                o.data.shadow_cascade_max_distance = 300
     sc.render.resolution_percentage = RES
     sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
     sc.view_settings.exposure = sc.get("exposure", -0.15)
