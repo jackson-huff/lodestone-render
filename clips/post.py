@@ -282,9 +282,11 @@ def style_jaredowen(base, C, f):
         k = life(f, 25, 85, 6, 6); L = Image.new("RGBA", base.size, (0, 0, 0, 0)); d = ImageDraw.Draw(L)
         d.ellipse([bx[0] - 95, bx[1] - 85, bx[0] + 95, bx[1] + 85], outline=(40, 220, 200, int(220 * k)), width=6)
         base.alpha_composite(L.filter(ImageFilter.GaussianBlur(3)))
-    if 49 + 24 <= f <= 49 + 24 + 60:  # label after the word, above the box; arrow along its fall
-        ink_band(base, f, 73, 128, "Counterweight", (bx[0], bx[1] - 140), fs)
-        k = life(f, 73, 128, 6, 6); arrow(base, (bx[0] + 130, bx[1] - 60), (bx[0] + 130, bx[1] - 60 + 150 * eo3((f - 73) / 8)), (246, 236, 214), 5, 22, k)
+    f0, f1 = 32, tr + 4  # label while the box is in shot, in the clear top-left; arrow beside the box along its fall
+    if f0 <= f <= f1 + 6:
+        ink_band(base, f, f0, f1, "Counterweight", (90, 120), fs, anchor="la")
+        if bx[2]:
+            k = life(f, f0 + 4, f1, 6, 6); arrow(base, (bx[0] + 130, bx[1] - 60), (bx[0] + 130, bx[1] - 60 + 150 * eo3((f - f0 - 4) / 8)), (246, 236, 214), 5, 22, k)
     tracer(base, C, f, (255, 236, 170), 6, 8, fade_after=14)
     u, pts = arc_progress(C, f)
     if pts and u > 0.5 and f < im + 6:

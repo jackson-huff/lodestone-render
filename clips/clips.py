@@ -314,10 +314,10 @@ def LODESTONE():  # research/reverse/COMBINED_RULES.md recipe: mood open, pin ma
                 (a, b - 1, [((a - 1) / FPS, (tip[0] + 2.2, -2.6, 0.9), (tip[0] + 0.6, 0, tip[1]), 50, 0), ((b - 2) / FPS, (tip[0] + 1.7, -2.3, 1.1), (tip[0] - 0.3, 0, 1.0), 50, 0)]),
                 (b, c - 1, [((b - 1) / FPS, (24, 2.4, 7.0), (-40, 0, 10), 30, 0), ((c - 2) / FPS, (21, 2.0, 8.0), (-60, 0, 16), 32, 0)]),
                 (c, d - 1, [((c - 1) / FPS, st(M, path, 6, -58, -6), st(M, path), 55, 0), ((d - 2) / FPS, st(M, path, 6, -58, -4), st(M, path), 55, 0)]),
-                (d, N, [((d - 1) / FPS, st(M, path, -7, -9, 1.5), st(M, path, -16, 0, -1), 28, 0, "lin"),
-                        ((fi - 10) / FPS, tg(M, 7, -13, 2.0), tg(M, 0, 0, 0), 28, 0), (10, tg(M, 7.4, -13.4, 1.9), tg(M, 0, 0, 0.5), 30, 0)])]
-    wk = lambda ti: [(-3, 1), (RT - 0.5, 1), (RT - 0.15, 0.25), (RT + 0.25, 0.25), (RT + 0.7, 1.1), (12, 1.1)]
-    fire_clip(wk, -2.3, cams, 22, dof=5.6)
+                (d, N, [((d - 1) / FPS, tg(M, 30, -20, 4), st(M, path), 35, 0),
+                        ((fi - 6) / FPS, tg(M, 23, -16.5, 2.2), tg(M, 0, 0, 0), 35, 0), (10, tg(M, 21.5, -15.5, 2), tg(M, 0, 0, 0.5), 35, 0)])]
+    wk = lambda ti: [(-3, 1), (RT - 0.4, 1), (RT - 0.12, 0.25), (RT + 0.15, 0.25), (RT + 0.5, 1.6), (12, 1.6)]
+    fire_clip(wk, -2.0, cams, 22, dof=5.6)
 
 
 def MUSTARD():  # Mustard recipe (research/reverse/mustard/RULES.md s10): 5 moving shots, ramp at the throw, see the strike
@@ -342,9 +342,9 @@ def ANIMAGRAFFS():  # research/reverse/animagraffs/RULES.md s10: 6 shots, label,
                 (b, c - 1, [((b - 1) / FPS, (10.2, -4.2, 1.3), (7.4, 0, 0.5), 35, 0), ((c - 2) / FPS, (9.4, -3.3, 1.1), (7.4, 0, 0.5), 35, 0)]),
                 (c, d - 1, [((c - 1) / FPS, (2, -25, 3), (2, 0, 6), 24, 0), ((rl + 4) / FPS, (0, -25, 3), (-2, 0, 11), 24, 0), ((d - 2) / FPS, (-1, -25, 3), (-6, 0, 14), 24, 0)]),
                 (d, e - 1, [((d - 1) / FPS, st(M, path, 8, -1, 1.5, 0), st(M, path, -25, 0, -4), 35, 3), ((e - 2) / FPS, st(M, path, 8, -1, 1.5, 0), st(M, path, -25, 0, -4), 35, 1)]),
-                (e, N, [((e - 1) / FPS, tg(M, 12, 17, 3), tg(M, 0, 0, 0), 24, 0), (10, tg(M, 12.5, 17.5, 3), tg(M, 0, 0, 0), 24, 0)])]
+                (e, N, [((e - 1) / FPS, tg(M, 23, -16.5, 2.4), tg(M, 0, 0, 0), 30, 0), (10, tg(M, 21.5, -15.5, 2), tg(M, 0, 0, 0.5), 30, 0)])]
     wk = lambda ti: [(-6, 1), (-0.3, 1), (0.05, 0.35), (0.35, 1.0), (RT + 0.3, 1.0), (RT + 0.8, 1.5), (ti - 0.3, 1.5), (ti, 0.25), (ti + 0.35, 0.25), (ti + 0.7, 1.0), (12, 1.0)]
-    fire_clip(wk, -4.4, cams, 40)
+    fire_clip(wk, -3.4, cams, 40)
 
 
 def JAREDOWEN():  # research/reverse/jaredowen/RULES.md s10: 5 shots, high 3/4, side dolly, sling follow, wide arc, wall
@@ -366,7 +366,7 @@ def REALENG():  # research/reverse/realengineering/RULES.md s10: 5 shots, ramps 
         a, b, c, d = 58, rl - 14, rl + 34, fi - 6
         return [(1, a - 1, [(0, (12, -9, 1.2), (-1, 0, 5), 24, 0), ((a - 2) / FPS, (11, -8.2, 1.25), (-1, 0, 5.2), 24, 0)]),
                 (a, b - 1, [((a - 1) / FPS, (-1, -16, 5.6), (-1.6, 0, 5.2), 85, 0), ((b - 2) / FPS, (-3, -16, 5.6), (-2.4, 0, 6.0), 85, 0)]),
-                (b, c - 1, [((b - 1) / FPS, (6, -10, 1.6), tipw, 24, 0), ((c - 2) / FPS, (-5, -9, 2.0), tipw, 24, 0)]),
+                (b, c - 1, [((b - 1) / FPS, (4, -25, 2.5), (0, 0, 7.5), 24, 0), ((c - 2) / FPS, (-1, -24, 3.0), (-3, 0, 9.5), 24, 0)]),
                 (c, d - 1, [((c - 1) / FPS, st(M, path, 10, -1, 3, 7), st(M, path), 50, 0), ((d - 2) / FPS, st(M, path, 10, -1, 3, 7), st(M, path), 50, 2)]),
                 (d, N, [((d - 1) / FPS, tg(M, 17, -18, -1), tg(M, 0, 0, 1), 35, 0), (10, tg(M, 17, -18, -1), tg(M, 0, 0, 1), 35, 0)])]
     wk = lambda ti: [(-6, 0.6), (-2.6, 0.6), (-2.1, 1.0), (RT - 0.25, 1.0), (RT - 0.05, 0.4), (RT + 0.2, 0.4), (RT + 0.8, 1.2), (12, 1.2)]
@@ -378,7 +378,7 @@ def PRIMAL():  # research/reverse/primalspace/RULES.md s10: 6 shots, ends on one
         tr, rl, fi = ev["trigger"], ev["release"], ev["impact"]; tipw = lambda f: M.sling.matrix_world.translation
         tip = M.sim.parts(M.sim.cocked(), M.sim.m)[0]["tip"]; dist = (M.imp_w.to_2d() - M.root.matrix_world.translation.to_2d()).length
         a, b, c, d, e = tr - 6, tr + 22, rl + 18, fi - 30, fi + 10
-        return [(1, a - 1, [(0, (15, -9, 1.3), (-30, 0, 9), 35, 0), ((a - 2) / FPS, (14, -8.4, 1.3), (-30, 0, 9.5), 35, 0)]),
+        return [(1, a - 1, [(0, (18, -12, 1.3), (-18, 2.5, 7.5), 35, 0), ((a - 2) / FPS, (16.8, -11.2, 1.3), (-18, 2.5, 7.8), 35, 0)]),
                 (a, b - 1, [((a - 1) / FPS, (tip[0] + 1.5, -4.5, 0.4), (tip[0] - 2, 0, 1.6), 24, 0), ((b - 2) / FPS, (tip[0] + 1.2, -4.0, 0.45), (tip[0] - 3, 0, 3.5), 24, 0)]),
                 (b, c - 1, [((b - 1) / FPS, (1, -22, 6), tipw, 50, 0), ((c - 2) / FPS, (-1, -22, 7), st(M, path), 50, 0)]),
                 (c, d - 1, [((c - 1) / FPS, st(M, path, 1, -11, 3), st(M, path), 35, 0, "lin"), ((c + 29) / FPS, st(M, path, 1, -11, 3), st(M, path), 35, 0), ((d - 2) / FPS, st(M, path, 12, -22, 10), st(M, path), 35, 0)]),
