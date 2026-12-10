@@ -204,15 +204,18 @@ def throw(M, warp, target, impact=True, seed=11):
 # ---------------------------------------------------------------- meta (screen anchors) for overlays and sound
 def export_meta(M, ev, path, warp, extra=None):
     sc = F.sc; cam = sc.camera; rel = M.res["release"]
-    arc = [T2.to_world(M, TS.flight(rel, rel["t"] + (M.t_imp - rel["t"]) * k / 60)) for k in range(61)]
-    named = dict(stone=M.stone, tip=M.sling, pivot=M.pivot, root=M.root, target=M.imp_w, box=M.boxc, top=m2w(M, 0, 0, M.sim.H + 1.5))
+    NA = 240  # arc samples, evenly in flight time; post.py culls near-camera points and checks the drawn path never folds
+    arc = [T2.to_world(M, TS.flight(rel, rel["t"] + (M.t_imp - rel["t"]) * k / NA)) for k in range(NA + 1)]
+    t_ap = rel["t"] + max(0.0, rel["vel"][1] / 9.81)
+    named = dict(stone=M.stone, tip=M.sling, pivot=M.pivot, root=M.root, target=M.imp_w, box=M.boxc, top=m2w(M, 0, 0, M.sim.H + 1.5),
+                 apex=T2.to_world(M, TS.flight(rel, t_ap)))
     frames = {}
     for f in range(1, N + 1):
         sc.frame_set(f); fr = {}
         for n, o in named.items():
             p = o.matrix_world.translation if hasattr(o, "matrix_world") else o
             v = world_to_camera_view(sc, cam, p); fr[n] = [round(v.x * 1920, 1), round((1 - v.y) * 1080, 1), v.z > 0]
-        fr["arc"] = [[round(v.x * 1920, 1), round((1 - v.y) * 1080, 1), v.z > 0] for v in (world_to_camera_view(sc, cam, p) for p in arc)]
+        fr["arc"] = [[round(v.x * 1920, 1), round((1 - v.y) * 1080, 1), round(v.z, 2)] for v in (world_to_camera_view(sc, cam, p) for p in arc)]
         if getattr(M, "pin", None):
             for n, off in (("pin", 0), ("pin_to", 0.6)):
                 v = world_to_camera_view(sc, cam, M.pin.matrix_world.translation + M.root.matrix_world.to_3x3() @ Vector((0, -off, 0)))
@@ -304,18 +307,21 @@ def st(M, path, dx=0, dy=0, dz=0, lag=0):
 RT = 1.54  # release time of the cached throw (s); warp keys are written around it
 
 
-def LODESTONE():  # research/reverse/COMBINED_RULES.md recipe: mood open, pin macro, golf down-the-line + slow-mo at the
-    # top, side-on arc with the full tracer, then a camera running just ahead of the stone that stops at the wall to watch it hit
+def LODESTONE():  # COMBINED_RULES.md + Primal Space (Jackson 2026-12-10: keep Lodestone, mix in Primal Space):
+    # Primal hero open (castle over the arm), pin macro, golf down-the-line with slow motion at the top, Primal aerial
+    # chase beside the stone, the strike at the wall, then the Primal pull-back: machine, whole arc and castle in one frame
     def cams(M, path, ev):
         tr, rl, fi = ev["trigger"], ev["release"], ev["impact"]
-        a, b, c, d = tr - 14, tr + 12, rl + 26, fi - 34
-        tip = M.sim.parts(M.sim.cocked(), M.sim.m)[0]["tip"]
-        return [(1, a - 1, [(0, (15, -15, 1.0), (0.5, 0, 4.6), 28, 0), ((a - 2) / FPS, (12.8, -13.2, 1.3), (0.5, 0, 4.8), 28, 0)]),
+        tip = M.sim.parts(M.sim.cocked(), M.sim.m)[0]["tip"]; dist = (M.imp_w.to_2d() - M.root.matrix_world.translation.to_2d()).length
+        a, b, c, d, e = tr - 14, tr + 12, rl + 14, fi - 30, fi + 16
+        return [(1, a - 1, [(0, (18, -12, 1.3), (-18, 2.5, 7.5), 35, 0), ((a - 2) / FPS, (16.6, -11.0, 1.3), (-18, 2.5, 7.8), 35, 0)]),
                 (a, b - 1, [((a - 1) / FPS, (tip[0] + 2.2, -2.6, 0.9), (tip[0] + 0.6, 0, tip[1]), 50, 0), ((b - 2) / FPS, (tip[0] + 1.7, -2.3, 1.1), (tip[0] - 0.3, 0, 1.0), 50, 0)]),
-                (b, c - 1, [((b - 1) / FPS, (24, 2.4, 7.0), (-40, 0, 10), 30, 0), ((c - 2) / FPS, (21, 2.0, 8.0), (-60, 0, 16), 32, 0)]),
-                (c, d - 1, [((c - 1) / FPS, st(M, path, 6, -58, -6), st(M, path), 55, 0), ((d - 2) / FPS, st(M, path, 6, -58, -4), st(M, path), 55, 0)]),
-                (d, N, [((d - 1) / FPS, tg(M, 30, -20, 4), st(M, path), 35, 0),
-                        ((fi - 6) / FPS, tg(M, 23, -16.5, 2.2), tg(M, 0, 0, 0), 35, 0), (10, tg(M, 21.5, -15.5, 2), tg(M, 0, 0, 0.5), 35, 0)])]
+                (b, c - 1, [((b - 1) / FPS, (24, 2.4, 7.0), (-40, 0, 10), 30, 0), ((c - 2) / FPS, (21.5, 2.1, 7.8), (-55, 0, 15), 32, 0)]),
+                (c, d - 1, [((c - 1) / FPS, st(M, path, 1, -11, 3), st(M, path), 35, 0, "lin"), ((c + 20) / FPS, st(M, path, 1, -11, 3), st(M, path), 35, 0),
+                            ((d - 2) / FPS, st(M, path, 10, -20, 8), st(M, path), 35, 0)]),
+                (d, e - 1, [((d - 1) / FPS, tg(M, 30, -20, 4), st(M, path), 35, 0), ((fi - 6) / FPS, tg(M, 23, -16.5, 2.2), tg(M, 0, 0, 0), 35, 0),
+                            ((e - 2) / FPS, tg(M, 22, -16, 2.1), tg(M, 0, 0, 0.5), 35, 0)]),
+                (e, N, [((e - 1) / FPS, (-dist * 0.5, -70, 22), (-dist * 0.5, 0, 8), 24, 0), (10, (-dist * 0.5, -88, 36), (-dist * 0.5, 0, 9), 24, 0)])]
     wk = lambda ti: [(-3, 1), (RT - 0.4, 1), (RT - 0.12, 0.25), (RT + 0.15, 0.25), (RT + 0.5, 1.6), (12, 1.6)]
     fire_clip(wk, -2.0, cams, 22, dof=5.6)
 
@@ -390,7 +396,7 @@ def PRIMAL():  # research/reverse/primalspace/RULES.md s10: 6 shots, ends on one
 
 def dark_stage():
     """Lenny build stage (RULES R5): dark warm world, loam ground with light fog, big amber glow disc behind,
-    low raking key, two rim lights. The machine at the origin, throwing toward -x."""
+    low raking key, two rim lights. No floating embers (Jackson, 2026-12-10). The machine at the origin, throwing toward -x."""
     w = bpy.data.worlds.new("dark"); F.sc.world = w; w.use_nodes = True
     bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (0.05, 0.034, 0.024, 1); bg.inputs[1].default_value = 1.0
     bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, 0)); g = bpy.context.active_object
@@ -409,17 +415,6 @@ def dark_stage():
         lo = bpy.data.objects.new("rim", ld); bpy.context.collection.objects.link(lo)
         a = math.radians(az); lo.location = (14 * math.cos(a), 14 * math.sin(a), 8)
         lo.rotation_euler = (Vector((0, 0, 4)) - lo.location).to_track_quat("-Z", "Y").to_euler()
-    em2 = bpy.data.materials.new("ember"); em2.use_nodes = True; n2 = em2.node_tree; n2.nodes.clear()
-    e2 = n2.nodes.new("ShaderNodeEmission"); e2.inputs[0].default_value = (1.0, 0.5, 0.15, 1); e2.inputs[1].default_value = 8
-    o2 = n2.nodes.new("ShaderNodeOutputMaterial"); n2.links.new(e2.outputs[0], o2.inputs[0])
-    rr = random.Random(3); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.025); proto = bpy.context.active_object; proto.data.materials.append(em2)
-    for k in range(350):
-        e = proto.copy(); bpy.context.collection.objects.link(e)
-        p0 = Vector((rr.uniform(-22, 22), rr.uniform(-22, 22), rr.uniform(0.3, 14))); v = Vector((rr.uniform(-1, 1), rr.uniform(-1, 1), rr.uniform(0, 0.6))) * 0.1
-        e.location = p0; e.keyframe_insert("location", frame=1); e.location = p0 + v * 10; e.keyframe_insert("location", frame=241)
-        for fc in K._fcurves(e):
-            for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
-    proto.hide_render = True
     try:
         F.sc.view_settings.view_transform = "AgX"; F.sc.view_settings.look = "AgX - High Contrast"
     except Exception: pass
@@ -445,17 +440,40 @@ def BUILDSEQ():
     for f in range(170, 193):
         u = T2._bez_ease((f - 170) / 22); st.location = home + Vector((0, 0, 10 * (1 - u))); st.keyframe_insert("location", frame=f)
     try:
-        for f, v in ((60, 0.5), (66, 1.0), (78, 1.0), (84, 0.5), (110, 0.5), (115, 1.0), (134, 1.0), (140, 0.5), (184, 0.5), (188, 1.0), (196, 1.0), (202, 0.5)):
+        for f, v in ((1, 0.5), (110, 0.5), (123, 0.8), (140, 0.5)):
             F.sc.render.motion_blur_shutter = v; F.sc.render.keyframe_insert("motion_blur_shutter", frame=f)
     except Exception as e: print("shutter keys:", e)
-    A = (0, 0, 3.5)
-    tab = [(0, -110, 26, 2.2, 60, 0), (10, -108, 24, 2.2, 62, 0), (24, -95, 20, 2.0, 70, -8), (48, -60, 12, 1.2, 90, -25),
-           (70, -25, 7, 1.0, 112, -90), (85, 15, 8, 3.0, 105, -30), (100, 40, 9, 3.8, 100, 20)]
-    keys = [(f / FPS, polar(th, R, Hh), A, lens_for(fov), roll) for f, th, R, Hh, fov, roll in tab]
-    keys += [(115 / FPS, (-10, 0.2, 1.7), (0, 0, 1.8), lens_for(115), 60, "lin"), (132 / FPS, (3.0, 0.2, 1.9), (9, 0.5, 2.6), lens_for(110), 5)]
-    tab2 = [(145, 160, 10, 6.0, 80, 0), (160, 190, 7, 2.4, 95, 15), (175, 215, 8, 2.6, 95, 25), (190, 245, 14, 5.0, 80, 40),
-            (212, 280, 24, 7.6, 50, 0), (239, 292, 25, 7.8, 46, 0)]
-    keys += [(f / FPS, polar(th, R, Hh), (0, 0, 4.6), lens_for(fov), roll) for f, th, R, Hh, fov, roll in tab2]
+    # One continuous path through the Lenny beats, re-timed so the camera always moves: speed swells and eases between
+    # about 0.55x and 1.5x of its mean (Jackson 2026-12-10: no near-stops, no violent bursts), and keeps drifting at the end.
+    A, B = Vector((0, 0, 3.5)), Vector((0, 0, 4.6))
+    ctrl = [(polar(-110, 26, 2.2), A, 60, 0), (polar(-95, 20, 2.0), A, 68, -6), (polar(-60, 12, 1.2), A, 85, -18),
+            (polar(-25, 7, 1.0), A, 100, -35), (polar(15, 8, 3.0), A, 100, -20), (polar(40, 9, 3.8), A, 98, 10),
+            ((-10, 0.2, 1.7), Vector((0, 0, 1.8)), 105, 30), ((3.0, 0.2, 1.9), Vector((9, 0.5, 2.6)), 100, 5),
+            (polar(160, 10, 6.0), B, 80, 0), (polar(190, 7, 2.4), B, 90, 12), (polar(215, 8, 2.6), B, 90, 18),
+            (polar(245, 14, 5.0), B, 78, 20), (polar(280, 24, 7.6), B, 50, 0), (polar(292, 25, 7.8), B, 46, 0)]
+    P = [Vector(c[0]) for c in ctrl]; G = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]]
+    dense = []  # (pos, aim, fov, roll) along a Catmull-Rom curve through the control points
+    for i in range(len(P) - 1):
+        p0, p1, p2, p3 = G[i], G[i + 1], G[i + 2], G[i + 3]
+        for k in range(40):
+            t = k / 40; t2, t3 = t * t, t * t * t
+            pos = 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3)
+            e = t * t * (3 - 2 * t); c1, c2 = ctrl[i], ctrl[i + 1]
+            dense.append((pos, c1[1].lerp(c2[1], e), c1[2] + (c2[2] - c1[2]) * e, c1[3] + (c2[3] - c1[3]) * e))
+    dense.append((P[-1], ctrl[-1][1], ctrl[-1][2], ctrl[-1][3]))
+    cum = [0.0]
+    for a_, b_ in zip(dense, dense[1:]): cum.append(cum[-1] + (b_[0] - a_[0]).length)
+    def spd(f):  # relative speed: gentle swells on the whips, never below ~0.55 until the final drift (~0.3)
+        v = 0.85 + 0.3 * math.exp(-((f - 71) / 14) ** 2) + 0.45 * math.exp(-((f - 123) / 16) ** 2) + 0.3 * math.exp(-((f - 191) / 14) ** 2)
+        v *= 0.65 + 0.35 * min(1.0, f / 24)  # starts already moving, settles in over 1 s
+        return v * (1 - 0.65 * T2._bez_ease(max(0.0, (f - 200) / 40)))
+    acc = [0.0]
+    for f in range(2, N + 1): acc.append(acc[-1] + spd(f))
+    keys = []
+    for f in range(1, N + 1):
+        d = acc[f - 1] / acc[-1] * cum[-1]; j = max(0, min(len(cum) - 2, next((q for q in range(len(cum)) if cum[q] >= d), len(cum) - 1) - 1))
+        t = (d - cum[j]) / max(1e-6, cum[j + 1] - cum[j]); a_, b_ = dense[j], dense[j + 1]
+        keys.append(((f - 1) / FPS, tuple(a_[0].lerp(b_[0], t)), tuple(a_[1].lerp(b_[1], t)), lens_for(a_[2] + (b_[2] - a_[2]) * t), a_[3] + (b_[3] - a_[3]) * t, "lin"))
     R = Rig(M); R.key(keys, dof=2.8)
     cd = R.cam.data
     for f, v in ((1, 2.8), (115, 4.0), (134, 4.0), (150, 2.8), (200, 2.8), (210, 8.0)):

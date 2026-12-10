@@ -86,22 +86,86 @@ def dashed(d, pts, col, width, dash=14, gap=10):
             if acc >= (dash if on else gap) - 1e-6: acc = 0; on = not on
 
 
+NEAR = 4.0  # m: arc points closer to the camera than this are not drawn (they project wildly)
+
+
+class TracerFold(AssertionError): pass
+
+
 def arc_progress(C, f):
-    """Fraction of the flight done at frame f (by sim time), and the projected arc points."""
+    """Fraction of the flight done at frame f (by sim time), and the arc points that are safely in front of the camera."""
     fr = C.fr(f); m = C.m; u = (fr["ts"] - m["t_rel"]) / (m["t_imp"] - m["t_rel"])
-    return u, [(p[0], p[1]) for p in fr["arc"] if p[2]]
+    return u, [(p[0], p[1]) for p in fr["arc"] if p[2] > NEAR]
+
+
+def arc_runs(C, f, s0, s1):
+    """The projected arc between flight fractions s0 and s1 as unbroken polylines. Samples stay in flight order (indices are
+    never shifted by culling), the ends are interpolated exactly, and any sample nearer than NEAR breaks the line."""
+    arc = C.fr(f)["arc"]; n = len(arc) - 1; s0, s1 = clamp(s0), clamp(s1)
+    if s1 <= s0: return []
+    def at(sv):
+        x = sv * n; k = min(n - 1, int(x)); t = x - k; a, b = arc[k], arc[k + 1]
+        if a[2] <= NEAR or b[2] <= NEAR: return None
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+    seq = [at(s0)] + [(p[0], p[1]) if p[2] > NEAR else None for p in arc[int(s0 * n) + 1: int(math.ceil(s1 * n))]] + [at(s1)]
+    runs, cur = [], []
+    for p in seq:
+        if p is None:
+            if len(cur) > 1: runs.append(cur)
+            cur = []
+        else: cur.append(p)
+    if len(cur) > 1: runs.append(cur)
+    return runs
+
+
+def check_runs(runs, f, what="tracer"):
+    """Hard gate: a drawn flight path may never fold back on itself (Jackson, 2026-12-10). Turns sharper than 75 degrees
+    between steps or a crossing of its own line raise TracerFold, which stops the build."""
+    for r in runs:
+        pts = [r[0]]
+        for p in r[1:]:
+            if math.hypot(p[0] - pts[-1][0], p[1] - pts[-1][1]) >= 3: pts.append(p)
+        for a, b, c in zip(pts, pts[1:], pts[2:]):
+            v1 = (b[0] - a[0], b[1] - a[1]); v2 = (c[0] - b[0], c[1] - b[1])
+            cs = (v1[0] * v2[0] + v1[1] * v2[1]) / (math.hypot(*v1) * math.hypot(*v2) + 1e-9)
+            if cs < math.cos(math.radians(75)): raise TracerFold(f"{what} folds at frame {f} near {b}")
+        segs = list(zip(pts, pts[1:]))
+        for i in range(len(segs)):
+            for j in range(i + 2, len(segs)):
+                if _cross(segs[i], segs[j]): raise TracerFold(f"{what} crosses itself at frame {f}")
+
+
+def _cross(s1, s2):
+    (a, b), (c, d) = s1, s2
+    o = lambda p, q, r: (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    return o(a, b, c) * o(a, b, d) < 0 and o(c, d, a) * o(c, d, b) < 0
+
+
+def flight_line(base, C, f, s0, s1, col, width, glow, alpha, what="tracer"):
+    runs = arc_runs(C, f, s0, s1); check_runs(runs, f, what)
+    for r in runs: glow_line(base, r, col, width, glow, alpha)
+    return runs
+
+
+def flight_dashes(base, C, f, s0, s1, col, width=3, on=12, off=8, what="trail"):
+    runs = arc_runs(C, f, s0, s1); check_runs(runs, f, what); d = ImageDraw.Draw(base)
+    for r in runs: dashed(d, r, col, width, on, off)
+
+
+def apex_pt(C, f):
+    """The true apex on screen, only where it reads as the top of the arc (above the descending stone, inside the frame)."""
+    fr = C.fr(f); a, s = fr.get("apex"), fr["stone"]
+    if not (a and a[2]) or not (0 < a[0] < W and 0 < a[1] < H) or (s[2] and a[1] > s[1] - 20): return None
+    return (a[0], a[1])
 
 
 def tracer(base, C, f, col=(255, 214, 64), width=6, glow=12, future=None, tail_fade=False, fade_after=18):
-    u, pts = arc_progress(C, f)
+    u, _ = arc_progress(C, f)
     if u <= 0: return
     imp = C.ev["impact"]; a = 1.0 if f <= imp else clamp(1 - (f - imp) / fade_after)
     if a <= 0: return
-    n = len(pts); k = int(clamp(u) * (n - 1))
-    done = pts[: k + 1] + ([C.fr(f)["stone"][:2]] if u < 1 else [])
-    if future and u < 1:
-        d = ImageDraw.Draw(base); dashed(d, pts[k:], future + (int(150 * a),), 3)
-    glow_line(base, [tuple(p) for p in done], col, width, glow, a)
+    if future and u < 1: flight_dashes(base, C, f, u, 1, future + (int(150 * a),), 3, what="future path")
+    flight_line(base, C, f, 0, u, col, width, glow, a)
 
 
 def text(base, xy, s, fnt, col, alpha=1.0, anchor="la", shadow=None, stroke=0, stroke_col=(0, 0, 0)):
@@ -165,34 +229,56 @@ def rows(st):
 
 
 def style_lodestone(base, C, f):
-    """Combined rules: ink date slip wiped in with a pen, red ink arrow on the pin, golf tracer from the true arc with a
-    broadcast stat stack (counting up) on the clear side, apex marker, impact rings and the strike speed."""
-    ev = C.ev; tr, rl, im = ev["trigger"], ev["release"], ev["impact"]
-    pen_wipe(base, f, 8, tr - 16, "Stirling Castle  ·  July 1304", (80, H - 70), FONTS["fell"](46))
+    """Combined rules with Primal Space mixed in (2026-12-10): Primal serif place and date typed on over the grass; red
+    ink arrow on the pin; golf tracer from the true arc that stays on (Primal), with the broadcast stat stack counting up
+    on the clear side; apex dot; impact rings and the strike speed; then the pull-back shows the whole arc with a dashed
+    ground line and the carry typed on (Primal)."""
+    ev = C.ev; tr, rl, im = ev["trigger"], ev["release"], ev["impact"]; n = C.m["n"]
+    k = life(f, 10, tr - 16, 1, 7)
+    if k:
+        u = (f - 10) / 12; fs = FONTS["fell"](44)
+        text(base, (80, H - 122), typewriter("Stirling", u * 1.6), fs, (255, 255, 255), k, "ls", shadow=2)
+        text(base, (80, H - 76), typewriter("July 1304", u * 1.6 - 0.6), fs, (238, 236, 230), k, "ls", shadow=2)
     pin = C.fr(f).get("pin")
     if pin and pin[2] and tr - 8 <= f <= tr + 8:
         k = life(f, tr - 8, tr + 8, 4, 4); p2 = C.fr(f)["pin_to"]; dx, dy = p2[0] - pin[0], p2[1] - pin[1]; L = math.hypot(dx, dy) + 1e-6
-        arrow(base, (pin[0] + dx / L * 30, pin[1] + dy / L * 30), (pin[0] + dx / L * (30 + 170 * eo3((f - tr + 8) / 5)), pin[1] + dy / L * (30 + 170 * eo3((f - tr + 8) / 5))), (196, 36, 28), 9, 30, k)
-    tracer(base, C, f, (240, 196, 92), 6, 14, future=None, fade_after=16)
+        ln = 30 + 170 * eo3((f - tr + 8) / 5)
+        arrow(base, (pin[0] + dx / L * 30, pin[1] + dy / L * 30), (pin[0] + dx / L * ln, pin[1] + dy / L * ln), (196, 36, 28), 9, 30, k)
+    u, _ = arc_progress(C, f)
+    if u > 0:
+        flash = im <= f < im + 3
+        flight_line(base, C, f, 0, u, (255, 255, 255) if flash else (240, 196, 92), 6, 14, 1.0 if f < im + 3 else 0.9)
+        if rl <= f < rl + 14 and C.fr(f)["arc"][0][2] > NEAR:
+            p0 = C.fr(f)["arc"][0]; r = 10 + 30 * eo3((f - rl) / 10)
+            ImageDraw.Draw(base).ellipse([p0[0] - r, p0[1] - r, p0[0] + r, p0[1] + r], outline=(255, 214, 140, int(255 * (1 - (f - rl) / 14))), width=3)
     st = C.st; fn = FONTS["oswald"]
-    spot = C.clear_spot(rl + 4, rl + 100, (360, 340), [(W - 430, 80), (W - 430, H - 420), (70, 80), (70, H - 440)])
-    panel_stats(base, C, f, rl + 6, rows(st), fn(24), fn(34), spot, ((214, 200, 170), (255, 246, 226)), every=5, hold=70, accent=(240, 196, 92))
-    u, pts = arc_progress(C, f)
-    if pts and 0.45 < u and f < im + 4:
-        ap = min(pts, key=lambda p: p[1]); k = life(f, rl + 34, im + 4, 6, 6); sc = eback((f - rl - 34) / 8)
+    spot = C.clear_spot(rl + 4, im - 20, (360, 340), [(W - 430, 80), (W - 430, H - 420), (70, 80), (70, H - 440)])
+    panel_stats(base, C, f, rl + 6, rows(st), fn(24), fn(34), spot, ((214, 200, 170), (255, 246, 226)), every=5, hold=max(20, im - 46 - rl - 30), accent=(240, 196, 92))
+    ap = apex_pt(C, f)
+    if ap and 0.45 < u and f < im + 4:
+        k = life(f, rl + 34, im + 4, 6, 6); sc = eback((f - rl - 34) / 8)
         ImageDraw.Draw(base).ellipse([ap[0] - 8 * sc, ap[1] - 8 * sc, ap[0] + 8 * sc, ap[1] + 8 * sc], fill=(240, 196, 92, int(255 * k)))
         text(base, (ap[0], ap[1] - 40), typewriter(f"apex {st['apex']:.0f} m", (f - rl - 36) / 8), FONTS["hand"](38), (255, 244, 220), k, "mm", shadow=2)
-    if im <= C.m["n"]:
+    if im <= n:
         tg = C.fr(f)["target"]
-        if im <= f < im + 12:
+        if im <= f < im + 12 and tg[2]:
             d = ImageDraw.Draw(base)
             for r in range(3):
                 u2 = clamp((f - im - r * 2) / 9)
                 if 0 < u2 < 1: rad = 30 + 190 * eo3(u2); d.ellipse([tg[0] - rad, tg[1] - rad, tg[0] + rad, tg[1] + rad], outline=(240, 196, 92, int(220 * (1 - u2))), width=4)
-        k = life(f, im + 8, im + 90, 8, 12)
+        k = life(f, im + 3, im + 15, 3, 3)
         if k:
-            sp = C.clear_spot(im + 8, min(C.m["n"], im + 40), (520, 70), [(W - 600, 90), (80, 90), (W - 600, H - 200)])
-            text(base, (sp[0], sp[1] + 30 - 14 * (1 - eo3((f - im - 8) / 10))), f"strikes the wall at about {st['impact_speed']:.0f} m/s", FONTS["hand"](40), (255, 244, 220), k, "lm", shadow=2)
+            sp = C.clear_spot(im + 3, im + 15, (520, 70), [(W - 600, 90), (80, 90), (W - 600, H - 200)])
+            text(base, (sp[0], sp[1] + 30), f"strikes at about {st['impact_speed']:.0f} m/s", FONTS["hand"](40), (255, 244, 220), k, "lm", shadow=2)
+    if f >= im + 16:  # Primal pull-back: dashed ground line machine -> wall drawn in 0.6 s, then the carry typed on
+        fr = C.fr(f); r0, tg = fr["root"], fr["target"]
+        if r0[2] and tg[2]:
+            uu = eo3((f - im - 16) / 12); d = ImageDraw.Draw(base); x1 = r0[0] + (tg[0] - r0[0]) * uu; y1 = r0[1] + (tg[1] - r0[1]) * uu
+            dashed(d, [(r0[0], r0[1]), (x1, y1)], (255, 255, 255, 230), 3, 14, 9)
+            for p in ((r0[0], r0[1]), (x1, y1)) if uu >= 1 else ((r0[0], r0[1]),): d.line([(p[0], p[1] - 14), (p[0], p[1] + 14)], fill=(255, 255, 255, 230), width=3)
+            if uu >= 1:
+                mx, my = (r0[0] + tg[0]) / 2, (r0[1] + tg[1]) / 2 + 46
+                text(base, (mx, my), typewriter(f"{st['carry']:.0f} m", (f - im - 28) / 6), FONTS["fell"](44), (255, 255, 255), 1.0, "mm", shadow=2)
     text(base, (W - 40, H - 30), "trajectory and numbers: physics model estimate", FONTS["avenir"](20), (230, 220, 200), 0.6, "rs")
 
 
@@ -214,8 +300,8 @@ def style_mustard(base, C, f):
     ev = C.ev; rl, im = ev["release"], ev["impact"]
     tracer(base, C, f, (242, 176, 74), 6, 12, fade_after=10)
     u, pts = arc_progress(C, f)
-    if 0.45 < u and f < im + 10 and pts:  # apex label, pen-drawn in, out of the stone's path
-        ap = min(pts, key=lambda p: p[1]); k = life(f, rl + 40, im + 8, 10, 8)
+    if apex_pt(C, f) and 0.45 < u and f < im + 10 and pts:  # apex label, pen-drawn in, out of the stone's path
+        ap = apex_pt(C, f); k = life(f, rl + 40, im + 8, 10, 8)
         text(base, (ap[0], ap[1] - 44), typewriter(f"apex ~{C.st['apex']:.0f} m", (f - rl - 40) / 10), FONTS["hand"](40), (255, 240, 210), k, "mm", shadow=2)
     if im <= C.m["n"]:
         words_in(base, f, im + 4, ["STIRLING,", "1304"], (110, H - 120), FONTS["avenir"](64, True), 6, 30)
@@ -256,10 +342,10 @@ def style_animagraffs(base, C, f):
     # golf tracer: white-to-gold ink line, dotted pale trail left behind
     u, pts = arc_progress(C, f)
     if u > 0:
-        a = 1.0 if f <= im else clamp(1 - (f - im - 8) / 10); n = len(pts); k = int(clamp(u) * (n - 1))
-        d = ImageDraw.Draw(base); dashed(d, pts[: max(0, k - 6) + 1], (255, 246, 220, int(170 * a)), 3, 4, 9)
-        head = pts[max(0, k - 6): k + 1] + ([tuple(C.fr(f)["stone"][:2])] if u < 1 else [])
-        glow_line(base, [tuple(p) for p in head], (255, 214, 120), 6, 10, a)
+        a = 1.0 if f <= im else clamp(1 - (f - im - 8) / 10); hu = max(0, clamp(u) - 0.1)
+        if a > 0:
+            flight_dashes(base, C, f, 0, hu, (255, 246, 220, int(170 * a)), 3, 4, 9)
+            flight_line(base, C, f, hu, u, (255, 214, 120), 6, 10, a)
     pen_wipe(base, f, rl + 30, rl + 30 + 48, "Stirling Castle, 1304", (90, H - 90), FONTS["fell"](48))
     text(base, (W - 40, H - 30), "physics model estimate", FONTS["helv"](20), (235, 235, 235), 0.6, "rs")
 
@@ -289,8 +375,8 @@ def style_jaredowen(base, C, f):
             k = life(f, f0 + 4, f1, 6, 6); arrow(base, (bx[0] + 130, bx[1] - 60), (bx[0] + 130, bx[1] - 60 + 150 * eo3((f - f0 - 4) / 8)), (246, 236, 214), 5, 22, k)
     tracer(base, C, f, (255, 236, 170), 6, 8, fade_after=14)
     u, pts = arc_progress(C, f)
-    if pts and u > 0.5 and f < im + 6:
-        ap = min(pts, key=lambda p: p[1]); sc = eback((f - (rl + 40)) / 8) if f >= rl + 40 else 0
+    if apex_pt(C, f) and pts and u > 0.5 and f < im + 6:
+        ap = apex_pt(C, f); sc = eback((f - (rl + 40)) / 8) if f >= rl + 40 else 0
         if sc > 0: ImageDraw.Draw(base).ellipse([ap[0] - 9 * sc, ap[1] - 9 * sc, ap[0] + 9 * sc, ap[1] + 9 * sc], fill=(255, 236, 170, 255))
     if im <= C.m["n"] and im <= f < im + 10:  # four pulse rings at the impact
         tg = C.fr(f)["target"]; d = ImageDraw.Draw(base)
@@ -310,8 +396,8 @@ def style_realengineering(base, C, f):
     # gold ink tracer from the true arc; tapers; holds to the wall; fades 0.5 s after impact
     tracer(base, C, f, (232, 186, 80), 6, 14, fade_after=12)
     u, pts = arc_progress(C, f)
-    if pts and rl + 60 <= f < im + 10:
-        ap = min(pts, key=lambda p: p[1]); kk = life(f, rl + 60, im + 10, 5, 5); d = ImageDraw.Draw(base)
+    if apex_pt(C, f) and pts and rl + 60 <= f < im + 10:
+        ap = apex_pt(C, f); kk = life(f, rl + 60, im + 10, 5, 5); d = ImageDraw.Draw(base)
         d.ellipse([ap[0] - 6, ap[1] - 6, ap[0] + 6, ap[1] + 6], fill=(232, 186, 80, int(255 * kk)))
         text(base, (ap[0], ap[1] + 40), "APEX", FONTS["din"](26), (245, 240, 230), kk, "mm", shadow=2)
     text(base, (W - 40, H - 30), "trajectory: physics model estimate", FONTS["din"](20), (220, 230, 240), 0.6, "rs")
@@ -338,15 +424,14 @@ def style_primalspace(base, C, f):
     if u > 0:  # amber ribbon, persists; white flash at impact then fades over 1 s
         flash = im <= f < im + 3; a = 1.0 if f < im + 3 else clamp(1 - (f - im - 3) / 24)
         if f > im + 3 and f > im + 10: a = 0.85  # the last shot shows the whole arc again
-        k2 = int(clamp(u) * (len(pts) - 1)); done = pts[: k2 + 1] + ([tuple(C.fr(f)["stone"][:2])] if u < 1 else [])
-        glow_line(base, [tuple(p) for p in done], (255, 255, 255) if flash else (255, 170, 60), 4, 10, a)
-        if rl <= f < rl + 14 and pts:
-            r = 10 + 30 * eo3((f - rl) / 10); p0 = pts[0]
+        flight_line(base, C, f, 0, u, (255, 255, 255) if flash else (255, 170, 60), 4, 10, a)
+        if rl <= f < rl + 14 and C.fr(f)["arc"][0][2] > NEAR:
+            r = 10 + 30 * eo3((f - rl) / 10); p0 = C.fr(f)["arc"][0]
             ImageDraw.Draw(base).ellipse([p0[0] - r, p0[1] - r, p0[0] + r, p0[1] + r], outline=(255, 200, 120, int(255 * (1 - (f - rl) / 14))), width=3)
     if f >= im + 14:  # dashed ground distance line with end ticks, drawn in 0.6 s, then the carry typed on
         fr = C.fr(f); r0, tg = fr["root"], fr["target"]
         if r0[2] and tg[2]:
-            uu = eo3((f - im - 14) / 14); d = ImageDraw.Draw(base); x1 = r0[0] + (tg[0] - r0[0]) * uu; y1 = r0[1] + (tg[1] - r0[1]) * uu
+            uu = eo3((f - im - 16) / 12); d = ImageDraw.Draw(base); x1 = r0[0] + (tg[0] - r0[0]) * uu; y1 = r0[1] + (tg[1] - r0[1]) * uu
             dashed(d, [(r0[0], r0[1]), (x1, y1)], (255, 255, 255, 230), 3, 14, 9)
             for p in ((r0[0], r0[1]), (x1, y1)) if uu >= 1 else ((r0[0], r0[1]),): d.line([(p[0], p[1] - 14), (p[0], p[1] + 14)], fill=(255, 255, 255, 230), width=3)
             if uu >= 1:
