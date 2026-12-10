@@ -397,6 +397,7 @@ def render(samples=64, anim=None):
     if anim:
         sc.frame_start, sc.frame_end = anim[0], anim[1]; sc.render.fps = 24
         sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = 0.5
+        if os.environ.get("LODESTONE_BLURPOS"): sc.render.motion_blur_position = os.environ["LODESTONE_BLURPOS"]  # START: no smear back across a cut
         sc.render.filepath = os.path.join(OUT, anim[2] + "_")
         bpy.ops.render.render(animation=True)
     else:

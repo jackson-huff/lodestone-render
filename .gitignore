@@ -5,3 +5,4 @@ __pycache__/
 assets/
 out/
 overlay/fonts/
+clips/_sim_cache.pkl
