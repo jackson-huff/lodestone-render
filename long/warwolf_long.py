@@ -246,6 +246,13 @@ def L26_flag2():  # 'they offer to surrender': the white flag from lower and clo
     z = max(K.height(-8, 4) + 1.7, zt - 1.0)
     recam([(0, (-8, 4.0, z), (0.2, 5.6, zt + 2.0)), (1, (-7.6, 4.4, z + 0.2), (0.2, 5.6, zt + 2.3))], 50)
 
+def L26_castle():  # 'they offer to surrender': Stirling seen from the siege lines, an ink white flag rises over it
+    SC.valley(); SC.camp(); K.birds(); cx, cy, a_ = SC.CRAG; hc = K.height(cx, cy)
+    x0, y0 = -55, 5; S.clear((x0, y0), 8); g = K.height(x0, y0)
+    c, a = S.cam((x0, y0, g + 6.0), (cx, cy, hc + 8), 32)
+    W.cam_path(c, a, [(1, (x0, y0, g + 6.0), (cx, cy, hc + 8)), (N, (x0 - 5, y0 + 2, g + 6.5), (cx, cy, hc + 9))])
+    S.ANCH["castle"] = Vector((cx, cy, hc + 14))
+
 def L27_king2():  # 'Edward refuses': eye level, from his right-front side so the raised hand doesn't hide his face
     S.BUILD["s06"](); g = K.height(6, -6)
     recam([(0, (3.1, -7.6, g + 1.72), (6, -6, g + 1.9)), (1, (3.4, -7.4, g + 1.72), (6, -6, g + 1.92))], 50, 2.8, (6, -6.1, g + 1.9))
@@ -274,7 +281,7 @@ def T01_thumb():  # thumbnail plate: the Warwolf mid-throw in the foreground, St
 BUILD = dict(T01=T01_thumb, L01=L01_watch, L02=L02_reg, L02b=L02_beams, L02c=L02c_wide, L03=L03_assemble, L06=L06_army,
              L08a=L08a_crag, L08=L08_engines, L09=L09_bombard, L13=L13_building, L16=L16_question, L17=L17_lever, L18=L18_box,
              L19=L19_loading, L19b=L19b_pin, L20=L20_drop, L21=L21_tip, L22=L22_sling, L23=L23_free, L24=L24_fire,
-             L26=L26_flag2, L27=L27_king2, L28=L28_gate, L32=L13_building, L33=L33_surrender, L37=L37_end)
+             L26=L26_castle, L27=L27_king2, L28=L28_gate, L32=L13_building, L33=L33_surrender, L37=L37_end)
 for lid, sid in edl_long.REUSE.items(): BUILD[lid] = reuse(sid)
 
 if __name__ == "__main__":

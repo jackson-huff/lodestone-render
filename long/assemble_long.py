@@ -69,12 +69,15 @@ def plate(base, lt, text):
     """Book-plate caption on the studio shots: small period type and a rule, bottom right."""
     a = I.ease(lt / 0.5); d = ImageDraw.Draw(base); f = I.PERIOD(40); w = d.textlength(text, font=f)
     x, y = W - 80 - w, H - 110
+    d.rounded_rectangle((x - 24, y - 34, x + w + 24, y + 58), radius=10, fill=I.PARCH + (int(225 * a),))  # parchment tab: readable on dark frames
     d.line((x, y - 14, x + w, y - 14), fill=I.INK + (int(200 * a),), width=3)
     d.text((x, y), text, font=f, fill=I.INK + (int(235 * a),))
 
 def stamp_at(base, t, text, size=130, xy=None, rot=-8):
     if t < 0: return
-    k = I.back(t / 0.22); TH.stamp(base, xy or (W / 2, H * 0.42), text, max(20, int(size * k)), rot)
+    k = I.back(min(1.0, t / 0.22))
+    if k < 0.3: return  # too small to draw a frame (and the ease can dip below zero)
+    TH.stamp(base, xy or (W / 2, H * 0.42), text, max(48, int(size * k)), rot)
 
 def year_roll(base, t, y0, y1, dur=2.2, xy=(W / 2, 170)):
     if t < 0: return
@@ -132,6 +135,12 @@ def ov(sid, base, f, t, A):
             x, y = c[0] + 30, c[1] - 110; d = ImageDraw.Draw(base); k = I.ease((lt - 0.5) / 0.4)
             d.line((x, y + 100, x, y + 100 - 110 * k), fill=I.INK + (255,), width=8)
             if k > 0.9: d.polygon([(x, y - 8), (x + 80, y + 2), (x + 68, y + 24), (x + 86, y + 46), (x, y + 44)], fill=I.WHITE + (255,), outline=I.INK + (255,), width=5)
+    if sid == "L26" and g("castle"):  # ink white flag rising over Stirling
+        c = g("castle"); x, y = c[0], c[1] - 40; d = ImageDraw.Draw(base); k = I.ease((lt - 0.8) / 1.2)
+        if k > 0:
+            d.line((x, y + 60, x, y + 60 - 150 * k), fill=I.INK + (255,), width=8)
+            if k > 0.95:
+                fy = y + 60 - 150; d.polygon([(x, fy), (x + 110, fy + 10), (x + 94, fy + 34), (x + 116, fy + 60), (x, fy + 58)], fill=I.WHITE + (255,), outline=I.INK + (255,), width=5)
     if sid == "L25": I.counter(base, t - wt("thirty", 25), 30, "DEFENDERS", (W / 2, 220), 3.0, figures=30)
     if sid == "L27": stamp_at(base, lt - 0.25, "SURRENDER DENIED", 120, (W / 2, H * 0.3))
     if sid == "L28": title(base, t - wt("nobody", 28), "NOBODY IN. NOBODY OUT.", None, 170, 0.0, 84)
@@ -139,7 +148,7 @@ def ov(sid, base, f, t, A):
     if sid == "L31":
         for n, fh, lab in (("wall1", 30, "1"), ("wall2", 64, "2")):
             if g(n) and f >= fh:
-                p = g(n); k = I.back((f - fh) / 6); d = ImageDraw.Draw(base); r = 60 * k
+                p = g(n); k = I.back((f - fh) / 6); d = ImageDraw.Draw(base); r = max(8, 60 * k)
                 d.ellipse((p[0] - r, p[1] - r, p[0] + r, p[1] + r), outline=I.INK, width=7, fill=I.PARCH + (235,))
                 d.text((p[0], p[1] + 4), lab, font=I.PERIOD(int(84 * max(k, 0.05))), fill=I.INK, anchor="mm")
         if lt > 1.0: lower_text(base, t, "\u201clike an arrow flying through cloth\u201d (Flores Historiarum)", START["L31"] + 1.0, 4.6)

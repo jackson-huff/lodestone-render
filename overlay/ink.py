@@ -70,7 +70,7 @@ def callout(base, t, anchor, text, side=1, dy=-160, sub=None, seed=0, dur=None):
     if dur is not None and t > dur: return
     fade = 1.0 if dur is None else ease((dur - t) / 0.25)
     ax, ay = anchor[0], anchor[1]
-    tw_est = HAND(56).getlength(text) + 100
+    tw_est = max(HAND(56).getlength(text), HAND(34).getlength(sub) if sub else 0) + 100
     if side > 0 and ax + 230 + tw_est > W - 30: side = -1
     if side < 0 and ax - 230 - tw_est < 30: side = 1
     lx, ly = ax + side * 190, max(160, ay + dy)
@@ -79,7 +79,7 @@ def callout(base, t, anchor, text, side=1, dy=-160, sub=None, seed=0, dur=None):
     if t > 0.12:
         wobble_line(d, [(ax + side * 10, ay - 6), (lx, ly), (lx + side * 40, ly)], 4, INK + (int(255 * fade),), seed, ease((t - 0.12) / 0.35))
     if t > 0.4:
-        f = HAND(56); tw = int(d.textlength(text, font=f)) + 56; th = 92 + (44 if sub else 0)
+        f = HAND(56); tw = int(max(d.textlength(text, font=f), d.textlength(sub, font=HAND(34)) if sub else 0)) + 60; th = 92 + (44 if sub else 0)  # fit the subtitle too
         tag = parchment(tw, th, seed + 3); td = ImageDraw.Draw(tag)
         td.text((28, 14), text, font=f, fill=INK);
         if sub: td.text((30, 84), sub, font=HAND(34), fill=(90, 60, 40))
