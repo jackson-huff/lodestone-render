@@ -6,7 +6,7 @@ the subject (it checks the stone, machine and target screen positions over its w
 import sys, os, json, math, glob
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-W, H = 1920, 1080
+W, H = (1080, 1920) if os.environ.get("LODESTONE_ASPECT") == "9x16" else (1920, 1080)
 FD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "overlay", "fonts")
 SYS = "/System/Library/Fonts/"; SUP = SYS + "Supplemental/"
 
@@ -164,8 +164,26 @@ def tracer(base, C, f, col=(255, 214, 64), width=6, glow=12, future=None, tail_f
     if u <= 0: return
     imp = C.ev["impact"]; a = 1.0 if f <= imp else clamp(1 - (f - imp) / fade_after)
     if a <= 0: return
+    check_on_stone(C, f, u)
     if future and u < 1: flight_dashes(base, C, f, u, 1, future + (int(150 * a),), 3, what="future path")
     flight_line(base, C, f, 0, u, col, width, glow, a)
+
+
+class TracerOffStone(AssertionError): pass
+
+
+def check_on_stone(C, f, u, tol=None):
+    """Hard gate (Jackson 2026-12-11, 'the line isn't following the stone'): while the stone flies and is on screen, the
+    head of the drawn line must sit on the stone's own projection, or the build stops."""
+    if not (0.02 < u < 0.98): return
+    fr = C.fr(f); sx, sy, vis = fr["stone"]
+    if not vis or not (0 <= sx <= W and 0 <= sy <= H): return
+    arc = fr["arc"]; n = len(arc) - 1; x = u * n; k = min(n - 1, int(x)); t = x - k; a_, b_ = arc[k], arc[k + 1]
+    if a_[2] <= NEAR or b_[2] <= NEAR: return
+    hx, hy = a_[0] + (b_[0] - a_[0]) * t, a_[1] + (b_[1] - a_[1]) * t
+    tol = tol or max(18.0, 0.02 * W); d = math.hypot(hx - sx, hy - sy)
+    C.m.setdefault("_stone_gap", []).append([f, round(d, 1)])
+    if d > tol: raise TracerOffStone(f"tracer head is {d:.0f}px from the stone at frame {f} (stone {sx:.0f},{sy:.0f} head {hx:.0f},{hy:.0f})")
 
 
 def text(base, xy, s, fnt, col, alpha=1.0, anchor="la", shadow=None, stroke=0, stroke_col=(0, 0, 0)):
@@ -234,7 +252,7 @@ def style_lodestone(base, C, f):
     on the clear side; apex dot; impact rings and the strike speed; then the pull-back shows the whole arc with a dashed
     ground line and the carry typed on (Primal)."""
     ev = C.ev; tr, rl, im = ev["trigger"], ev["release"], ev["impact"]; n = C.m["n"]
-    k = life(f, 10, tr - 16, 1, 7)
+    k = 0 if C.m.get("no_place") else life(f, 10, tr - 16, 1, 7)
     if k:
         u = (f - 10) / 12; fs = FONTS["fell"](44)
         text(base, (80, H - 122), typewriter("Stirling", u * 1.6), fs, (255, 255, 255), k, "ls", shadow=2)
@@ -247,6 +265,7 @@ def style_lodestone(base, C, f):
     u, _ = arc_progress(C, f)
     if u > 0:
         flash = im <= f < im + 3
+        check_on_stone(C, f, u)
         flight_line(base, C, f, 0, u, (255, 255, 255) if flash else (240, 196, 92), 6, 14, 1.0 if f < im + 3 else 0.9)
         if rl <= f < rl + 14 and C.fr(f)["arc"][0][2] > NEAR:
             p0 = C.fr(f)["arc"][0]; r = 10 + 30 * eo3((f - rl) / 10)
@@ -444,7 +463,34 @@ def style_build(base, C, f):
     pen_wipe(base, f, 204, 300, "Warwolf  ·  Stirling, 1304", (80, H - 70), FONTS["fell"](44))
 
 
-STYLES = dict(build=style_build, lodestone=style_lodestone, mustard=style_mustard, animagraffs=style_animagraffs, jaredowen=style_jaredowen,
+def style_short(base, C, f):
+    """Short S002 firing section (vertical): the Lodestone layer without the place card (the opening has it), plus
+    labels timed 0.3-0.6 s after the voice names each part, the chronicle claim as a quote, and the historians' doubt."""
+    C.m["no_place"] = True; fk = C.m.get("fly_king")
+    if fk and f > fk + 8: return                   # the fly back to the king: clean picture, no graphics
+    if fk and f > fk:                              # the arc stays through the pause, then fades as the camera leaves
+        L = Image.new("RGBA", base.size, (0, 0, 0, 0)); style_lodestone(L, C, f)
+        a_ = L.getchannel("A").point(lambda v, k=(fk + 8 - f) / 8: int(v * k)); L.putalpha(a_); base.alpha_composite(L); return
+    style_lodestone(base, C, f)
+    if fk and f > fk - 40: return
+    fn = FONTS["oswald"](40); col = (240, 196, 92)
+    for anchor, lab, f0, f1, side in (("box", "counterweight: around 15 tonnes", 88, 150, (1, 1)), ("pivot", "arm", 134, 186, (-1, -1)), ("tip", "sling", 172, 206, (1, -1))):
+        leader(base, C, f, anchor, lab, (255, 246, 226), col, fn, f0, f1, side=side, dist=230)
+    k = life(f, 240, 326, 8, 8)
+    if k:
+        text(base, (W // 2, 250), typewriter("\u201ca single stone", (f - 240) / 10), FONTS["fell"](64), (255, 255, 255), k, "mm", shadow=3)
+        text(base, (W // 2, 330), typewriter("through two walls\u201d", (f - 250) / 10), FONTS["fell"](64), (255, 255, 255), k, "mm", shadow=3)
+        text(base, (W // 2, 400), "chronicle claim", FONTS["avenir"](30), (230, 220, 200), k * 0.9, "mm", shadow=2)
+    ev = C.ev                                                            # through two walls, named as it happens
+    if "impact2" in ev:
+        fnw = FONTS["oswald"](38)
+        leader(base, C, f, "target", "wall 1", (255, 246, 226), col, fnw, ev["impact"] - 2, ev["impact2"] + 34, side=(1, 1), dist=170)
+        leader(base, C, f, "target2", "wall 2", (255, 246, 226), col, fnw, ev["impact2"] - 2, ev["impact2"] + 34, side=(-1, -1), dist=170)
+    k = life(f, 362, 420, 6, 8)
+    if k: text(base, (W // 2, 300), typewriter("historians doubt it", (f - 362) / 10), FONTS["hand"](54), (255, 244, 220), k, "mm", shadow=3)
+
+
+STYLES = dict(short=style_short, build=style_build, lodestone=style_lodestone, mustard=style_mustard, animagraffs=style_animagraffs, jaredowen=style_jaredowen,
               realengineering=style_realengineering, primalspace=style_primalspace, none=lambda b, C, f: None)
 
 
@@ -453,7 +499,8 @@ def run(frames_dir, clip, style, out_dir, size=(1280, 720)):
     fs = sorted(glob.glob(os.path.join(frames_dir, f"{clip}_[0-9]*.png")))
     for p in fs:
         f = int(os.path.basename(p).split("_")[-1].split(".")[0])
-        base = Image.open(p).convert("RGBA").resize((W, H), Image.LANCZOS)
+        im0 = Image.open(p); assert abs(im0.size[0] / im0.size[1] - W / H) < 0.01, f"{p} is {im0.size}, output is {W}x{H}: refusing to stretch"
+        base = im0.convert("RGBA").resize((W, H), Image.LANCZOS)
         STYLES[style](base, C, f)
         if style in ("realengineering", "primalspace") and C.ev: base = shake(base, f, C.ev["impact"])
         base.convert("RGB").resize(size, Image.LANCZOS).save(os.path.join(out_dir, f"{f:04d}.png"))

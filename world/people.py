@@ -250,8 +250,12 @@ def build_face(f, hc, kk, sp, skin, hair, helmet=False):
             a = i * 2 * math.pi / 8; f.ball(V(math.cos(a) * 0.085, math.sin(a) * 0.07 + 0.02, 0.08 + 0.02 * math.sin(3 * a)), 0.04 * kk, hair, ink=0.6)
     if st == "bald": f.ring(V(0, 0.025, 0.005), 0.1 * kk * hw, 0.026 * kk, hair, 0.9)
 
-def person2(loc, yaw=0.0, role="labourer", pose="stand", h=None, look=0.0, seed=None, dye=None):
-    """One figure. yaw in degrees (0 = facing -Y). Returns the root empty."""
+ARMS = {}  # root name -> [(shoulder empty, elbow empty, side)] for figures built with animate_arms
+
+
+def person2(loc, yaw=0.0, role="labourer", pose="stand", h=None, look=0.0, seed=None, dye=None, animate_arms=False):
+    """One figure. yaw in degrees (0 = facing -Y). Returns the root empty. animate_arms: each arm hangs from a shoulder
+    and an elbow empty so it can be keyed (see cross_arms)."""
     rr = random.Random(seed if seed is not None else R.random())
     h = h or (1.88 if role == "king" else 1.75); k = h / 1.75; rl = ROLES[role]; f = Fig(k, rr)
     sp = face_spec(rr, role); skin = P("skin", sp["skin"]); hair = P("hair", sp["hair"])
@@ -377,7 +381,7 @@ def person2(loc, yaw=0.0, role="labourer", pose="stand", h=None, look=0.0, seed=
     inv = Matrix.Translation(hc).inverted()
     for o in f.parts[n0:]: o.parent = head; o.matrix_parent_inverse = inv
     # arms: shoulder -> elbow -> wrist, mitten hands with thumbs
-    lp, rp, el, spread = POSES[pose]
+    lp, rp, el, spread = POSES[pose]; arms_list = []
     rolled = rl.get("sleeves") == "rolled" or (body == "tunic" and rr.random() < 0.3)
     hands = []
     for sx, pitch in ((-1, lp), (1, rp)):
@@ -387,7 +391,13 @@ def person2(loc, yaw=0.0, role="labourer", pose="stand", h=None, look=0.0, seed=
         arm_mat = sleeve
         upper = [shp - up_ * 0.12, shp + up_ * 0.15, shp + up_ * 0.55, shp + up_ * 0.86, elb]
         lower = [elb + fore * 0.14, elb + fore * 0.5, wr]
-        if rolled:
+        n_arm = len(f.parts)
+        if animate_arms:  # split at the elbow so the forearm can bend
+            wide = 1.6 if long_robe else 1.0
+            up_o = f.tube(upper + [elb + fore * 0.06], [0.074 * k, 0.074 * k, 0.068 * k, 0.062 * k, 0.06 * k, 0.059 * k], arm_mat, name="sleeve_up")
+            lo_o = f.tube([elb - up_ * 0.06, elb] + lower, [0.059 * k, 0.058 * k, 0.057 * k, 0.054 * k * (1 + (wide - 1) * 0.4), 0.048 * k * wide], arm_mat, name="sleeve_lo")
+            f.ball(elb, 0.06 * k, arm_mat)
+        elif rolled:
             f.tube(upper + [elb + fore * 0.08], [0.074 * k, 0.074 * k, 0.068 * k, 0.062 * k, 0.06 * k, 0.058 * k], arm_mat, name="sleeve")
             f.tube([elb] + lower, [0.05 * k, 0.05 * k, 0.047 * k, 0.04 * k], skin, name="forearm")
             f.ring(elb + fore * 0.08, 0.058 * k, 0.018 * k, arm_mat, 1.0, axis=fore)
@@ -399,6 +409,11 @@ def person2(loc, yaw=0.0, role="labourer", pose="stand", h=None, look=0.0, seed=
         f.ball(hand, 0.052 * k, glove, (0.88, 0.55, 1.15), rot=q)
         f.ball(wr + d * 0.035 * k + Vector((-sx * 0.032 * k, -0.022 * k, 0)), 0.017 * k, glove, (1, 1, 1.7), rot=q)
         hands.append(hand)
+        if animate_arms:
+            es = F.empty("shoulder", shp); ee = F.empty("elbow", elb); ee.parent = es; ee.matrix_parent_inverse = Matrix.Translation(shp).inverted()
+            for o in f.parts[n_arm:]:
+                tgt = es if o is up_o else ee; o.parent = tgt; o.matrix_parent_inverse = Matrix.Translation(shp if tgt is es else elb).inverted()  # explicit: matrix_world is stale until a depsgraph update
+            arms_list.append((es, ee, sx)); f.parts.append(es)
     rh = hands[1]
     # things in hand
     if pose == "wave_flag":
@@ -424,4 +439,48 @@ def person2(loc, yaw=0.0, role="labourer", pose="stand", h=None, look=0.0, seed=
     for o in f.parts:
         if o.parent is None: o.parent = root
     head.parent = root
-    root.location = loc; root.rotation_euler.z = math.radians(yaw); return root
+    root.location = loc; root.rotation_euler.z = math.radians(yaw)
+    if animate_arms: ARMS[root.name] = arms_list
+    check_figure(root, h + 1.3, f"{role} {root.name}")   # every figure, every time: nothing may float off the body
+    return root
+
+
+def cross_arms(root, f0, f1, ease=True):
+    """Key a figure built with animate_arms from arms down to arms folded across the chest between frames f0 and f1.
+    Upper arms come forward and in; forearms bend up and swing across (right arm over left)."""
+    for es, ee, sx in ARMS[root.name]:
+        es.rotation_euler = (0, 0, 0); es.keyframe_insert("rotation_euler", frame=f0)
+        ee.rotation_euler = (0, 0, 0); ee.keyframe_insert("rotation_euler", frame=f0)
+        es.rotation_euler = (math.radians(-22), math.radians(sx * 6), math.radians(-sx * 12)); es.keyframe_insert("rotation_euler", frame=f1)
+        ee.rotation_euler = (math.radians(-98 if sx > 0 else -88), 0, math.radians(-sx * 68)); ee.keyframe_insert("rotation_euler", frame=f1)
+        for o in (es, ee):
+            ad = o.animation_data
+            for fc in (K._fcurves(o) if hasattr(K, "_fcurves") else []):
+                for kp in fc.keyframe_points: kp.interpolation = "BEZIER"
+    sc = bpy.context.scene; fc0 = sc.frame_current; sc.frame_set(f1); check_figure(root, 3.2, "crossed arms"); sc.frame_set(fc0)
+
+
+
+def accept_terms(root, f0, f1, f2):
+    """From arms folded (already keyed) to accepting: the arms unfold (f0-f1), then the right hand opens forward and
+    a little out, palm up, as if granting the request (f1-f2). The left arm settles at his side."""
+    for es, ee, sx in ARMS[root.name]:
+        es.keyframe_insert("rotation_euler", frame=f0); ee.keyframe_insert("rotation_euler", frame=f0)
+        es.rotation_euler = (math.radians(-8), 0, 0); es.keyframe_insert("rotation_euler", frame=f1)
+        ee.rotation_euler = (math.radians(-20), 0, 0); ee.keyframe_insert("rotation_euler", frame=f1)
+        es.rotation_euler = (math.radians(-28), 0, math.radians(sx * 32)); ee.rotation_euler = (math.radians(-30), 0, 0)   # both hands open, out to the sides: "very well"
+        es.keyframe_insert("rotation_euler", frame=f2); ee.keyframe_insert("rotation_euler", frame=f2)
+    sc = bpy.context.scene; fc0 = sc.frame_current
+    for f in (f1, f2): sc.frame_set(f); check_figure(root, 3.2, "accepting")
+    sc.frame_set(fc0)
+
+
+def check_figure(root, h=1.9, what="figure"):
+    """Every visible part of a figure must stay on the figure: within 1.3 m of its root sideways and between the
+    ground and just above its head. Raises AssertionError (stops the render) if any part floats away."""
+    bpy.context.view_layer.update(); r = root.matrix_world.translation; bad = []
+    for o in root.children_recursive:
+        if o.type != "MESH" or o.hide_render: continue
+        c = o.matrix_world @ (sum((Vector(v) for v in o.bound_box), Vector()) / 8)
+        if (c.to_2d() - r.to_2d()).length > 1.3 or not (r.z - 0.3 < c.z < r.z + h + 0.7): bad.append((o.name, tuple(round(x, 2) for x in c)))
+    assert not bad, f"{what}: parts off the body {bad[:4]}"
